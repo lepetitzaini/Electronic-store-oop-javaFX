@@ -1,0 +1,367 @@
+\documentclass[10pt, twoside]{extarticle}
+
+\usepackage{cite}
+\usepackage[OT1]{eulervm}
+\usepackage{bbm}
+\usepackage{amssymb}
+\usepackage[normalem]{ulem}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{amsfonts}
+\usepackage{mathrsfs}
+\usepackage[ruled,vlined]{algorithm2e}
+\usepackage{graphicx}
+\usepackage{stmaryrd}
+\usepackage{tkz-tab}
+\usepackage{makecell}
+\usepackage{mathtools}
+\usepackage{setspace}
+\usepackage{tikz-network}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[bottom]{footmisc}
+\usepackage{dsfont}
+\usetikzlibrary{patterns}
+\usepackage[bookmarks,hypertexnames=false,debug]{hyperref}
+\hypersetup{colorlinks=true, allcolors=black}
+\usepackage{bookmark}
+\usepackage{amsthm}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage[capitalize]{cleveref}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{appendix}
+\usepackage{parskip}
+\usepackage{multicol}
+\usepackage{subcaption}
+\usepackage{lettrine}
+\usepackage{natbib}
+\usetikzlibrary{perspective}
+\usepackage{tikz-3dplot}
+\usepackage{anyfontsize}
+\usetikzlibrary{automata, positioning}
+\usepackage{fancyhdr}
+\usepackage[top=1in, bottom=1in, left=0.8in, right=0.8in, headheight=15pt, headsep=35pt]{geometry}
+\pagestyle{fancy}
+\renewcommand{\sectionmark}[1]{\markboth{\MakeUppercase{#1}}{}}
+\fancyhf{}
+
+\fancyhead[RO]{\leftmark}
+
+\fancyhead[LE]{Refactoring Project Report}
+
+\fancyfoot[C]{\thepage}
+
+\newtheorem{defn}{Definition}
+\newtheorem{prop}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{thm}{Theorem}
+\theoremstyle{remark}
+\newtheorem*{rem}{Remark}
+\newtheorem*{assumption}{Assumption}
+
+
+\usepackage{titlesec}
+
+% Format \section titles in Small Caps
+\titleformat{\section}
+{\LARGE\scshape} % Font style: normal weight, Large size, Small Caps
+{\thesection}               % Label: standard section numbering (e.g., 1, 2)
+{1em}                       % Separation: horizontal space between number and title
+{}
+
+\titleformat{\subsection}
+{\Large\scshape} % Font style: normal weight, Large size, Small Caps
+{\thesubsection}               % Label: standard section numbering (e.g., 1, 2)
+{1em}                       % Separation: horizontal space between number and title
+{} 
+
+\titleformat{\subsubsection}
+{\large\scshape} % Font style: normal weight, Large size, Small Caps
+{\thesubsubsection}               % Label: standard section numbering (e.g., 1, 2)
+{1em}                       % Separation: horizontal space between number and title
+{} 
+
+
+\usepackage{pdflscape}
+
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds}
+
+
+\usetikzlibrary{spy}
+\DeclareMathOperator*{\suplim}{\overline{\lim}}
+\DeclareMathOperator*{\inflim}{\underline{\lim}}
+
+
+
+\AtBeginEnvironment{proof}{\small}
+
+
+\renewcommand\qedsymbol{$\blacksquare$}
+\renewcommand{\proofname}{\indent Proof}
+
+
+\everymath{\displaystyle}
+\allowdisplaybreaks
+
+\begin{document}
+
+
+\begin{titlepage}
+\thispagestyle{empty}
+
+\noindent
+\begin{minipage}{0.5\textwidth}
+    \begin{flushleft}
+        \includegraphics[height=2cm]{um6p_logo.png} % Replace with actual UM6P logo filename
+    \end{flushleft}
+\end{minipage}%
+\begin{minipage}{0.5\textwidth}
+    \begin{flushright}
+        \includegraphics[height=2cm]{computing_logo.png} % Replace with actual College of Computing logo filename
+    \end{flushright}
+\end{minipage}
+
+\vspace*{\fill}
+
+\begin{center}
+    {\fontsize{24}{30}\selectfont \bfseries\itshape Project Report \par}
+    \vspace{0.8cm}
+    {\fontsize{20}{24}\selectfont\scshape Refactoring \par}
+    
+    \vspace{2.5cm}
+    
+
+    \noindent
+    \begin{minipage}{0.5\textwidth}
+        \centering
+        \Large \emph{Diaa Eddine Zaini} \\
+        \Large \texttt{diaaeddine.zaini@um6p.ma}
+    \end{minipage}%
+    \begin{minipage}{0.5\textwidth}
+        \centering
+        \Large \emph{Ahmed Ennassib} \\
+        \Large \texttt{ahmed.ennassib@um6p.ma}
+    \end{minipage}%
+
+\end{center}
+
+\vspace*{\fill}
+
+\begin{center}
+    {\Large \emph{Under the supervision of} \\ \textbf{Prof. Fahd Kalloubi} \par}
+\end{center}
+
+\vspace*{1cm} % Optional slight padding from the absolute bottom edge
+
+\end{titlepage}
+\setcounter{page}{1}
+
+
+
+\section{Baseline Project}
+\label{sec:baseline}
+
+\subsection{Overview}
+\label{subsec:over}
+
+
+\emph{Electronic Store} is a JavaFX desktop application for managing
+the day-to-day operations of an electronics store. Cashiers record sales
+and issue bills. Managers supervise cashiers and maintain inventory,
+while administrators manage employee accounts and review revenue and
+expense reports.
+
+We the following \href{https://github.com/martinvila22/Electronic-store-oop-javaFX}{GitHub repository} as the baseline for our refactoring.
+We examine how the application distributes responsibilities across its
+classes and identify code smells that make its behavior difficult to
+test or modify.
+
+The project is divided across five Java packages. \cref{tab:desc}
+provides a description of these packages as well as the classes 
+each contains.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Packages and their respective classes, as well as modular responsibilities.}
+    \label{tab:desc}
+    \begin{tabular}{>{\centering\arraybackslash}m{1.5cm} >{\centering\arraybackslash}m{6cm} m{8cm}}
+        \toprule
+        \textsc{Package} & \textsc{Classes} & \textsc{Description/Responsibility}\\
+        \midrule
+        \texttt{main} & \texttt{Main} & Program entry-point. It creates sample suppliers, products, sectors and employees, launches JavaFX, and opens the welcome screen.\\
+        \midrule
+        \texttt{view} & \texttt{HelloApplicationView}, 
+        \texttt{ShowEmployeeLoginView},
+        \texttt{CashierDashboardView}, 
+        \texttt{ManagerDashboardView}, 
+        \texttt{AdministratorDashboardView}
+        & Builds the welcome screen, login form and three role-specific dashboards. The views display store data and expose controls for actions such as creating a bill or restocking an item.\\
+        \midrule
+        \texttt{control} & \texttt{FirstPageController}, 
+        \texttt{showEmployeeLoginController},
+        \texttt{CashierDashboardController}, 
+        \texttt{ManagerController}, 
+        \texttt{AdministratorDashboardController}
+        & Handles navigation, login and dashboard actions. The cashier controller handles carts, bills and shifts. The manager controller handles products, restocking and cashier supervision. The administrator controller handles staff, permissions and financial reports.\\
+        \midrule
+        \texttt{model} & \texttt{User}, 
+        \texttt{Employee},
+        \texttt{Cashier}, \texttt{Manager}, 
+        \texttt{Administrator}, \texttt{Item}, \texttt{Supplier},
+        \texttt{Sector}, \texttt{Inventory}, \texttt{Bill}
+        & Represents the store and implements its business operations. \texttt{Employee} extends \texttt{User}, and the three employee roles extend \texttt{Employee}. \texttt{Item} holds prices, stock and a supplier. \texttt{Sector} groups items and suppliers. \texttt{Bill} records items, quantities and the issuing cashier. \texttt{Inventory} defines a stock summary, although the dashboards work directly with item lists on other model objects.\\
+        \midrule
+        \texttt{dao} & \texttt{HeaderlessObjectOutputStream} 
+        & Provides a serialization helper for appending objects to an existing file without writing another stream header. The class declares \texttt{package dao} and lives under \texttt{control/dao/} alongside six \texttt{.dat} files for administrators, cashiers, managers, items, sectors and suppliers.\\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+
+
+
+\subsection{UML Class and Sequence Diagrams}
+\label{subsec:uml}
+
+We now narrow our focus to the package \texttt{model}.
+\cref{fig:baseline-domain-model} is a UML class diagram of the application at this package level.
+
+\begin{figure}[htbp]
+\begin{tikzpicture}[
+  box/.style={
+    rectangle split,
+    rectangle split parts=2,
+    rectangle split part align={center,left},
+    rectangle split part fill={classhead,white},
+    draw=black!78, line width=.55pt, minimum width=3.45cm,
+    inner xsep=5pt, inner ysep=3pt,
+    align=left, font=\sffamily\small
+  },
+  inherits/.style={
+    draw=black!80, line width=.7pt,
+    -{Triangle[open,length=6pt,width=7pt]}
+  },
+  branch/.style={draw=black!80, line width=.7pt},
+  ref/.style={
+    draw=black!78, line width=.55pt,
+    -{Straight Barb[length=4pt]}
+  },
+  role/.style={font=\sffamily\scriptsize, inner sep=1.5pt},
+  mult/.style={font=\ttfamily\scriptsize, inner sep=1.5pt}
+]
+\definecolor{classhead}{RGB}{231,239,243}
+
+% Arguments: node identifier, coordinates, class name, selected attributes.
+\newcommand{\umlbox}[4]{%
+  \node[box] (#1) at #2
+    {{\normalsize\bfseries #3}\nodepart{two}#4};%
+}
+\newcommand{\priv}{\texttt{-}\,}
+\newcommand{\pkgvis}{\texttt{\textasciitilde}\,}
+\newcommand{\many}{\texttt{[0..*]}}
+\newcommand{\optone}{\texttt{[0..1]}}
+
+% Abstract classes
+\umlbox{User}{(0,4.35)}{\textit{User}}{
+  \priv name: String\\
+  \priv username: String}
+\umlbox{Employee}{(0,2.45)}{\textit{Employee}}{
+  \pkgvis employeeId: String\\
+  \pkgvis salary: double}
+
+% Concrete employee roles
+\umlbox{Administrator}{(-6.10,0)}{Administrator}{
+  \priv administratorId: String\\
+  \priv cashiers: Cashier \many}
+\umlbox{Manager}{(0,0)}{Manager}{
+  \priv items: Item \many\\
+  \priv suppliers: Supplier \many}
+\umlbox{Cashier}{(6.10,0)}{Cashier}{
+  \priv items: Item \many\\
+  \priv sectorResponsible: Sector \optone}
+
+% Stock and sales
+\umlbox{Sector}{(-6.10,-2.65)}{Sector}{
+  \priv sectorName: String\\
+  \priv quantities: Integer \many}
+\umlbox{Inventory}{(0,-2.65)}{Inventory}{
+  \priv nrofItems: int\\
+  \priv totalSumOfSales: double}
+\umlbox{Bill}{(6.10,-2.65)}{Bill}{
+  \priv billNumber: int\\
+  \priv quantities: Integer \many\\
+  \priv createdBy: Cashier \optone}
+\umlbox{Supplier}{(-6.10,-5.35)}{Supplier}{
+  \priv name: String\\
+  \priv supplierForStore: boolean}
+\umlbox{Item}{(0,-5.35)}{Item}{
+  \priv itemName: String\\
+  \priv sellingPrice: double\\
+  \priv quantity: int}
+
+% Generalization. All three concrete roles inherit from Employee.
+\draw[inherits] (Employee.north) -- (User.south);
+\coordinate (fork) at (0,1.30);
+\draw[branch] (Administrator.north) |- (fork);
+\draw[branch] (Cashier.north) |- (fork);
+\draw[inherits] (Manager.north) -- (Employee.south);
+
+% Staff associations
+\draw[ref] (Administrator.east) --
+  node[role,above]{managers}
+  node[mult,below=2pt,pos=.66]{0..*} (Manager.west);
+\draw[ref] (Manager.east) --
+  node[role,above]{supervises}
+  node[mult,below=2pt,pos=.66]{0..*} (Cashier.west);
+\draw[ref] (Administrator.south) --
+  node[role,left]{sectors}
+  node[mult,right,pos=.80]{0..*} (Sector.north);
+\draw[ref] (Manager.south west) --
+  node[role,sloped,above]{oversees}
+  node[mult,sloped,below,pos=.80]{0..*} (Sector.north east);
+\draw[ref] (Cashier.south) --
+  node[role,left]{bills}
+  node[mult,right,pos=.80]{0..*} (Bill.north);
+
+% Stock and billing associations.
+% Bill.items and Bill.quantities are paired by list index.
+\draw[ref] (Sector.south) --
+  node[role,left]{suppliers}
+  node[mult,right,pos=.80]{0..*} (Supplier.north);
+\draw[ref] (Sector.south east) --
+  node[role,sloped,above]{items}
+  node[mult,sloped,below,pos=.78]{0..*} (Item.north west);
+\draw[ref] (Inventory.south) --
+  node[role,left]{items}
+  node[mult,right,pos=.80]{0..*} (Item.north);
+\draw[ref] (Bill.south west) --
+  node[role,sloped,above]{items}
+  node[mult,sloped,below,pos=.78]{0..*} (Item.north east);
+\draw[ref] (Item.west) --
+  node[role,above]{supplier}
+  node[mult,below=2pt,pos=.66]{0..1} (Supplier.east);
+
+% Legend
+\begin{scope}[shift={(4.48,-4.74)},font=\sffamily\footnotesize]
+  \draw[inherits] (0,0) -- (.55,0);
+  \node[anchor=west] at (.66,0) {Generalization};
+  \draw[ref] (0,-.36) -- (.55,-.36);
+  \node[anchor=west] at (.66,-.36) {Navigable association};
+  \node[anchor=west,inner xsep=0pt] at (0,-.76)
+    {\textit{Italic} denotes an abstract class};
+  \node[anchor=west,inner xsep=0pt] at (0,-1.10)
+    {\texttt{-} private\qquad\texttt{\textasciitilde} package visibility};
+\end{scope}
+\end{tikzpicture}
+\caption{Classes and associations in the baseline \texttt{model}
+             package of Electronic Store.}
+\label{fig:baseline-domain-model}
+\end{figure}
+
+
+
+
+\end{document}

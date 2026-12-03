@@ -3,3 +3,9 @@
 *.iml
 /src/dao/*
 !/src/dao/.gitkeep
+*.png
+*.aux
+*.fls
+*.fdb_latexmk
+*.log
+*.gz

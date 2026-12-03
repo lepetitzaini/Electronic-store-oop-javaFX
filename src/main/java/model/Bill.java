@@ -1,12 +1,9 @@
 package model;
+import java.io.File;
+import java.io.Serializable;
 import java.util.ArrayList;
-
-
-
-
 import java.util.Date;
 import java.util.Random;
-import java.io.*;
 
 public class Bill implements Serializable  {
     /**
@@ -36,36 +33,10 @@ public class Bill implements Serializable  {
         this.quantities.addAll(quantity); 
         this.totalAmountOfBill = calcTotal(item,quantity); 
         this.created = new Date();
-        this.createdBy=cashier;
-        
-       
-        
-        
-        try(PrintWriter writer=new PrintWriter(file)){
-        	
-        	writer.println(this.billNumber);
-        	writer.println("Cashier: "+createdBy.getName()+createdBy.getSurname());
-        	for(int i=0;i<item.size();i++) {
-        		writer.println();
-        		writer.print(" Item name: "+items.get(i).getItemName());
-        		writer.print(" Price:  "+items.get(i).getSellingPrice());
-        		writer.print(" Quantity:  "+quantities.get(i));
-        	
-        	
-        }
-        	writer.println();
-        	writer.println("Total price: "+calcTotal(items,quantities));
-        }
-        catch(IOException e) {
-        	System.out.println("Cannot write to file");
-        }
+        this.createdBy = cashier;
 
+        ReceiptWriter.write(file, billNumber, cashier, items, quantities, totalAmountOfBill);
     }
-        
-        
-    
-     
-	
 
 	public File getFile() {
 		return file;

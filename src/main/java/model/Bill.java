@@ -34,8 +34,10 @@ public class Bill implements Serializable  {
         this.totalAmountOfBill = calcTotal(item,quantity); 
         this.created = new Date();
         this.createdBy = cashier;
+    }
 
-        ReceiptWriter.write(file, billNumber, cashier, items, quantities, totalAmountOfBill);
+    void writeReceipt() {
+        ReceiptWriter.write(file, billNumber, createdBy, items, quantities, totalAmountOfBill);
     }
 
 	public File getFile() {

@@ -136,6 +136,7 @@ public class Cashier extends Employee implements Serializable {
         totalAmountOfBills++;
         totalForDay += bill.getTotalAmountOfBill();
         totalAmountWon+=bill.getTotalAmountOfBill();
+        bill.writeReceipt();
         update();
         return bill;
     }
@@ -155,6 +156,7 @@ public class Cashier extends Employee implements Serializable {
             item.decreaseStock(1);
         }
 
+        bill.writeReceipt();
         update();
         return bill;
     }

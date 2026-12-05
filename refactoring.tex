@@ -43,6 +43,7 @@
 \usepackage{anyfontsize}
 \usetikzlibrary{automata, positioning}
 \usepackage{fancyhdr}
+\usepackage{adjustbox}
 \usepackage[top=1in, bottom=1in, left=0.8in, right=0.8in, headheight=15pt, headsep=35pt]{geometry}
 \pagestyle{fancy}
 \renewcommand{\sectionmark}[1]{\markboth{\MakeUppercase{#1}}{}}
@@ -235,8 +236,9 @@ and salary fields inherited by cashiers, managers, and administrators.
 A \texttt{Cashier} keeps a list of bills, and each \texttt{Bill} records
 the items sold and their quantities.
 
-
 \begin{figure}[htbp]
+  \centering
+\begin{adjustbox}{max width=.7\linewidth}
 \begin{tikzpicture}[
   box/.style={
     rectangle split,
@@ -363,6 +365,7 @@ the items sold and their quantities.
     {\texttt{-} private\qquad\texttt{\textasciitilde} package visibility};
 \end{scope}
 \end{tikzpicture}
+\end{adjustbox}
 \caption{Classes and associations in the baseline \texttt{model}
              package of Electronic Store.}
 \label{fig:baseline-domain-model}
@@ -376,6 +379,8 @@ to the view. The view and its controller also hold references to the same
 employee object.
 
 \begin{figure}[htbp]
+    \centering
+\begin{adjustbox}{max totalheight=.32\textheight}
 \begin{tikzpicture}[
   box/.style={
     rectangle split, draw=black!78, line width=.55pt,
@@ -479,11 +484,144 @@ employee object.
   \node[anchor=west] at (7.52,0) {Creation dependency};
 \end{scope}
 \end{tikzpicture}
+\end{adjustbox}
 \caption{Classes and associations in the baseline dashboard
              of Electronic Store.}
 \label{fig:baseline-dashboard-dependencies}
 \end{figure}
 
+
+\begin{figure}[htbp]
+      \centering
+\begin{adjustbox}{max totalheight=0.6\textheight}
+{\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[
+  x=1cm, y=1cm, font=\sffamily\footnotesize,
+  head/.style={draw=black!75, fill=seqhead, line width=.55pt,
+    minimum height=6.7mm, inner xsep=5pt, align=center},
+  life/.style={draw=black!48, densely dashed, line width=.45pt},
+  active/.style={draw=black!60, fill=seqhead, line width=.45pt},
+  call/.style={draw=black!85, line width=.6pt,
+    -{Triangle[length=4.5pt,width=4pt]}},
+  reply/.style={draw=black!75, dashed, line width=.55pt,
+    -{Straight Barb[length=4.5pt,width=4pt]}},
+  message/.style={above, fill=white, inner xsep=2pt, inner ysep=1.3pt},
+  note/.style={draw=black!45, fill=black!3, line width=.4pt,
+    inner xsep=4pt, inner ysep=2.5pt, align=left},
+  note link/.style={draw=black!55, densely dotted, line width=.5pt},
+  fragment/.style={draw=black!65, line width=.55pt}
+]
+\definecolor{seqhead}{RGB}{231,239,243}
+\def\xOperator{.65}
+\def\xController{3.90}
+\def\xCashier{7.88}
+\def\xItem{11.42}
+\def\xBill{14.58}
+
+% A horizontal message, a self-call, an activation bar, and a UML loop frame.
+\newcommand{\seqmsg}[5][call]{%
+  \draw[#1] ({#2},#4) -- node[message]{#5} ({#3},#4);}
+\newcommand{\seqself}[3]{%
+  \draw[call] ({#1+.07},{#2}) -- ({#1+.54},{#2})
+    -- ({#1+.54},{#2-.34}) -- ({#1+.07},{#2-.34});
+  \node[anchor=west,align=left,fill=white,inner sep=1.5pt]
+    at ({#1+.63},{#2-.17}) {#3};}
+\newcommand{\seqbar}[3]{%
+  \draw[active] ({#1-.07},#2) rectangle ({#1+.07},#3);}
+\newcommand{\seqloop}[5]{%
+  \begin{scope}[shift={(#1,#2)}]
+    \draw[fragment] (0,0) rectangle (#3,-#4);
+    \path[fragment,fill=white] (0,0) -- (.92,0) -- (.92,-.22)
+      -- (.73,-.40) -- (0,-.40) -- cycle;
+    \node[anchor=west,font=\sffamily\bfseries\scriptsize,inner sep=0pt]
+      at (.13,-.20) {loop};
+    \node[anchor=west,fill=white,inner sep=1.5pt,font=\sffamily\scriptsize]
+      at (1.03,-.21) {[#5]};
+  \end{scope}}
+
+% The human operator and the Cashier model instance have distinct lifelines.
+\begin{scope}[shift={(\xOperator,.17)},draw=black!78,line width=.65pt]
+  \draw (0,.16) circle (.105);
+  \draw (0,.055) -- (0,-.16) -- (-.12,-.35)
+        (0,-.16) -- (.12,-.35) (-.16,-.045) -- (.16,-.045);
+\end{scope}
+\node[font=\sffamily\small] at (\xOperator,-.40) {Cashier};
+\node[head] (controller) at (\xController,0)
+  {\underline{:CashierDashboardController}};
+\node[head] (cashier) at (\xCashier,0) {\underline{cashier:Cashier}};
+\node[head] (item) at (\xItem,0) {\underline{keyboard:Item}};
+
+% The bill first exists at the constructor message.
+\node[head] (bill) at (\xBill,-3.35) {\underline{bill:Bill}};
+\draw[life] (\xOperator,-.65) -- (\xOperator,-15.25);
+\draw[life] (controller.south) -- (\xController,-15.25);
+\draw[life] (cashier.south) -- (\xCashier,-15.25);
+\draw[life] (item.south) -- (\xItem,-15.25);
+\draw[life] (bill.south) -- (\xBill,-15.25);
+
+\seqbar{\xController}{-1.09}{-15.08}
+\seqbar{\xCashier}{-2.57}{-7.93}
+\seqbar{\xBill}{-3.70}{-4.55}
+\seqbar{\xItem}{-6.25}{-6.48}
+\seqbar{\xBill}{-8.57}{-9.13}
+\seqbar{\xCashier}{-10.55}{-13.43}
+\seqbar{\xItem}{-11.20}{-11.75}
+\seqbar{\xItem}{-12.32}{-12.54}
+
+% The button event is shown at the controller handler registered on the cart.
+\seqmsg{\xOperator}{\xController-.07}{-1.09}{Click \emph{Create Bill}}
+\seqself{\xController}{-1.59}{\texttt{findItemByName(...)}\\once per cart entry}
+\seqmsg{\xController+.07}{\xCashier-.07}{-2.57}{\texttt{createBill(..., [1,1])}}
+\draw[reply] ({\xCashier+.07},-3.35) --
+  node[message]{\guillemotleft{}create\guillemotright{}
+    \texttt{Bill(items, quantities, this)}} (bill.west);
+
+\draw[note link] ({\xBill-.07},-4.16) -- ({\xBill-.41},-4.16);
+\node[note,anchor=east] at ({\xBill-.41},-4.16)
+  {Compute total \(2p\)\\Write receipt};
+\draw[note link] ({\xCashier-.07},-4.75) -- ({\xCashier-.40},-4.75);
+\node[note,anchor=east] at ({\xCashier-.40},-4.75)
+  {Record bill and\\update sales totals};
+
+% Cashier.createBill decrements stock, then serializes the cashier.
+\seqloop{7.12}{-5.32}{5.13}{1.37}{for each cart entry}
+\seqmsg{\xCashier+.07}{\xItem-.07}{-6.25}{\texttt{decreaseStock(1)}}
+\seqself{\xCashier}{-7.00}{\texttt{update()}\\write \texttt{cashiers.dat}}
+\seqmsg[reply]{\xCashier-.07}{\xController+.07}{-7.93}{\texttt{bill}}
+\seqmsg{\xController+.07}{\xBill-.07}{-8.57}{\texttt{getTotalAmountOfBill()}}
+\seqmsg[reply]{\xBill-.07}{\xController+.07}{-9.13}{\(2p\)}
+
+% After createBill returns, updateStock reads and reassigns the same quantity.
+\seqloop{3.19}{-9.59}{9.06}{4.10}{for each cart entry}
+\seqmsg{\xController+.07}{\xCashier-.07}{-10.55}{\texttt{updateStock(keyboard)}}
+\seqmsg{\xCashier+.07}{\xItem-.07}{-11.20}{\texttt{getQuantity()}}
+\seqmsg[reply]{\xItem-.07}{\xCashier+.07}{-11.75}{\(q=0\)}
+\seqmsg{\xCashier+.07}{\xItem-.07}{-12.32}{\texttt{setQuantity(}\(q\)\texttt{)}}
+\seqself{\xCashier}{-12.96}{\texttt{update()}\\write \texttt{cashiers.dat}}
+
+% The handler shows the bill before it clears the cart and resets its total.
+\seqmsg[reply]{\xController-.07}{\xOperator}{-14.31}{Bill displayed}
+\draw[note link] ({\xController+.07},-14.93) -- ({\xController+.42},-14.93);
+\node[note,anchor=west] at ({\xController+.42},-14.93)
+  {Reset cart total and clear cart};
+\end{tikzpicture}
+\end{adjustbox}\par}
+\end{adjustbox}
+\caption{Creating a bill for two keyboards from the cashier's cart in
+the baseline application.}
+\label{fig:baseline-checkout-sequence}
+\end{figure}
+
+\Cref{fig:baseline-checkout-sequence} follows a cashier selling the last
+two keyboards in stock. The controller resolves both cart entries to the
+same \texttt{Item} and assigns each a quantity of one. At a unit price
+of \(p\), the \texttt{Bill} constructor writes a receipt for \(2p\)
+before \texttt{Cashier.createBill} reduces stock from two to zero and
+saves the cashier. The controller then calls \texttt{updateStock} once
+per cart entry. Each call reads the current quantity, writes the same
+value back, and saves the cashier again. This single sale therefore
+writes \texttt{cashiers.dat} three times.
 
 
 \end{document}

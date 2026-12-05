@@ -248,15 +248,16 @@ public class CashierDashboardController {
          Label billLabel = createLabel("Generated Bills:", 15, "bold");
 
          ListView<String> billList = new ListView<>();
-         for (int i=cashier.getbills().size()-1;i>= 0;i--) {
-         	billList.getItems().add("Bill"+(i+1)+" - "+cashier.getbills().get(i).getCreated());
-             File file =cashier.getbills().get(i).getFile();
+         ArrayList<Bill> history = cashier.getbills();
+         for (int i = history.size() - 1; i >= 0; i--) {
+             Bill bill = history.get(i);
+             billList.getItems().add("Bill " + bill.getBillNumber() + " - " + bill.getCreated());
+             File file = bill.getFile();
              if (file.exists() && file.canRead()) {
                  try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
                      String line;
-                     while ((line=reader.readLine()) != null) {
-                     	
-                         if (line.startsWith(" Item name:")) { 
+                     while ((line = reader.readLine()) != null) {
+                         if (line.startsWith(" Item name:") || line.startsWith("Total price:")) {
                              billList.getItems().add(line);
                          }
                      }

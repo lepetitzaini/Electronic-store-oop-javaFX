@@ -61,7 +61,9 @@
 \theoremstyle{remark}
 \newtheorem*{rem}{Remark}
 \newtheorem*{assumption}{Assumption}
-
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usetikzlibrary{arrows.meta,shapes.multipart}
 
 \usepackage{titlesec}
 
@@ -226,8 +228,13 @@ each contains.
 \subsection{UML Class and Sequence Diagrams}
 \label{subsec:uml}
 
-We now narrow our focus to the package \texttt{model}.
-\cref{fig:baseline-domain-model} is a UML class diagram of the application at this package level.
+\Cref{fig:baseline-domain-model} shows how the \texttt{model} package
+represents the store's employees, inventory, and sales. The abstract
+\texttt{Employee} class extends \texttt{User} and defines the identifier
+and salary fields inherited by cashiers, managers, and administrators.
+A \texttt{Cashier} keeps a list of bills, and each \texttt{Bill} records
+the items sold and their quantities.
+
 
 \begin{figure}[htbp]
 \begin{tikzpicture}[
@@ -361,6 +368,121 @@ We now narrow our focus to the package \texttt{model}.
 \label{fig:baseline-domain-model}
 \end{figure}
 
+
+The three JavaFX dashboards connect the \texttt{view} and \texttt{control}
+packages to this domain model (\Cref{fig:baseline-dashboard-dependencies}).
+Each dashboard view creates its controller, which stores a reference back
+to the view. The view and its controller also hold references to the same
+employee object.
+
+\begin{figure}[htbp]
+\begin{tikzpicture}[
+  box/.style={
+    rectangle split, draw=black!78, line width=.55pt,
+    inner xsep=5pt, inner ysep=3pt, align=left,
+    font=\sffamily\footnotesize
+  },
+  dashboard/.style={
+    box, minimum width=4.50cm, rectangle split parts=3,
+    rectangle split part align={center,left,left},
+    rectangle split part fill={classhead,white,white}
+  },
+  modelbox/.style={
+    box, minimum width=3.35cm, rectangle split parts=2,
+    rectangle split part align={center,left},
+    rectangle split part fill={classhead,white}
+  },
+  field/.style={
+    draw=black!82, line width=.6pt, -{Straight Barb[length=4pt]}
+  },
+  creates/.style={field, densely dashed},
+  tag/.style={font=\sffamily\footnotesize, inner sep=2pt}
+]
+\definecolor{classhead}{RGB}{231,239,243}
+
+\newcommand{\pub}{\texttt{+}\,}
+\newcommand{\priv}{\texttt{-}\,}
+\newcommand{\many}{\texttt{[0..*]}}
+\newcommand{\classname}[2]{{\scriptsize\ttfamily #1::}{\small\bfseries #2}}
+\newcommand{\create}{\guillemotleft{}create\guillemotright{}}
+
+% Package, node ID, position, class name, other model types, selected operation.
+\newcommand{\dashboardtype}[6]{%
+  \node[dashboard] (#2) at #3 {
+    \classname{#1}{#4}
+    \nodepart{two}\textit{Other model types}\\#5
+    \nodepart{three}#6
+  };
+}
+
+% Node ID, position, model class name, selected operations.
+\newcommand{\rolebox}[4]{%
+  \node[modelbox] (#1) at #2 {
+    \classname{model}{#3}
+    \nodepart{two}#4
+  };
+}
+
+% Row ID, controller's view field, view's model field, controller's model field.
+\newcommand{\dashboardlinks}[4]{%
+  \draw[creates] ([yshift=4pt]#1V.east) --
+    node[tag,above]{\create} ([yshift=4pt]#1C.west);
+  \draw[field] ([yshift=-4pt]#1C.west) --
+    node[tag,below]{\texttt{#2}} ([yshift=-4pt]#1V.east);
+  \draw[field] (#1V.south) -- node[tag,left]{\texttt{#3}}
+    (#1V.south |- #1M.west) -- (#1M.west);
+  \draw[field] (#1C.south) -- node[tag,right]{\texttt{#4}}
+    (#1C.south |- #1M.east) -- (#1M.east);
+}
+
+% Cashier dashboard
+\dashboardtype{view}{cashV}{(0,0)}{CashierDashboardView}
+  {Item, Sector, Supplier}
+  {\priv getItems(): Item \many}
+\dashboardtype{control}{cashC}{(8.25,0)}{CashierDashboardController}
+  {Bill, Item}
+  {\priv openViewCartWindow(): void}
+\rolebox{cashM}{(4.125,-1.95)}{Cashier}
+  {\pub getItem(): Item \many\\
+   \pub getbills(): Bill \many}
+\dashboardlinks{cash}{view}{cashier}{cashier}
+
+% Manager dashboard
+\dashboardtype{view}{mgrV}{(0,-3.85)}{ManagerDashboardView}
+  {Cashier, Item, Supplier}
+  {\pub updateProductListView(query: String): void}
+\dashboardtype{control}{mgrC}{(8.25,-3.85)}{ManagerController}
+  {Bill, Cashier, Item, Sector, Supplier}
+  {\pub handleSupplyStore(): void}
+\rolebox{mgrM}{(4.125,-5.80)}{Manager}
+  {\pub getItems(): Item \many\\
+   \pub update(): void}
+\dashboardlinks{mgr}{view}{manager}{manager}
+
+% Administrator dashboard
+\dashboardtype{view}{admV}{(0,-7.70)}{AdministratorDashboardView}
+  {Cashier, Item, Manager, Sector}
+  {\pub getAvailableCashiers(): ListView\textless String\textgreater}
+\dashboardtype{control}{admC}{(8.25,-7.70)}{AdministratorDashboardController}
+  {Cashier, Item, Manager, Sector, Supplier}
+  {\priv handleGeneralReports(): void}
+\rolebox{admM}{(4.125,-9.65)}{Administrator}
+  {\pub getCashiers(): Cashier \many\\
+   \pub getManagers(): Manager \many}
+\dashboardlinks{adm}{adminView}{admin}{administrator}
+
+% Legend
+\begin{scope}[shift={(-1.7,-10.95)},font=\sffamily\footnotesize]
+  \draw[field] (0,0) -- (.62,0);
+  \node[anchor=west] at (.72,0) {Stored field (named on the arrow)};
+  \draw[creates] (6.80,0) -- (7.42,0);
+  \node[anchor=west] at (7.52,0) {Creation dependency};
+\end{scope}
+\end{tikzpicture}
+\caption{Classes and associations in the baseline dashboard
+             of Electronic Store.}
+\label{fig:baseline-dashboard-dependencies}
+\end{figure}
 
 
 

@@ -1,9 +1,13 @@
 package control;
 
 
-import model.*;
+import model.Bill;
+import model.Cashier;
+import model.Item;
 import view.CashierDashboardView;
 import view.ProductListView;
+import javafx.beans.binding.Bindings;
+import javafx.beans.binding.StringBinding;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
 import javafx.stage.Stage;
@@ -20,21 +24,20 @@ import javafx.collections.ObservableList;
 import javafx.scene.control.TextField;
 import java.io.*;
 import java.util.ArrayList;
+import java.util.List;
 
 
 public class CashierDashboardController {
 
-    private Cashier cashier;
-    private CashierDashboardView view;
-    private ArrayList<String> cartItems = new ArrayList<>();
-    private ArrayList<Item> allItems = new ArrayList<>();
-    private static double totalAmount;
-    private Label totalAmountLabel;
+    private final Cashier cashier;
+    private final CashierDashboardView view;
+    private final ObservableList<Item> cartItems = FXCollections.observableArrayList();
+    private final StringBinding cartTotal = Bindings.createStringBinding(
+            () -> "Total amount: " + cartTotalAmount(), cartItems);
 
     public CashierDashboardController(Cashier cashier, CashierDashboardView view) {
         this.cashier = cashier;
         this.view = view;
-        loadItems();
         setUpButtonActions();
     }
 
@@ -84,7 +87,7 @@ public class CashierDashboardController {
         VBox addToCartLayout = new VBox(10);
         TextField searchBar = new TextField();
         searchBar.setPromptText("Search Items...");
-        ProductListView products = ProductListView.searchable(allItems, searchBar);
+        ProductListView products = ProductListView.searchable(cashier.getItem(), searchBar);
         Button addToCartButton = new Button("Add to Cart");
         addToCartButton.setOnAction(e -> {
             Item selected = products.getSelectionModel().getSelectedItem();
@@ -95,8 +98,7 @@ public class CashierDashboardController {
                 showAlert("Not possible", "Item is empty");
                 return;
             }
-            cartItems.add(ProductListView.labelFor(selected));
-            totalAmount += selected.getSellingPrice();
+            cartItems.add(selected);
         });
         addToCartLayout.getChildren().addAll(searchBar, products, addToCartButton);
         Scene addToCartScene = new Scene(addToCartLayout, 400, 300);
@@ -109,41 +111,23 @@ public class CashierDashboardController {
         Stage viewCartStage = new Stage();
         VBox viewCartLayout = new VBox(10);
         Label viewCartLabel = new Label("Cart Items:");
-        totalAmountLabel=createLabel("Total amount: "+CashierDashboardController.totalAmount ,14, "Bold");
-        ObservableList<String> observableCartItems = FXCollections.observableArrayList(cartItems);
-        ListView<String> cartListView = new ListView<>(observableCartItems);
-      
-       
-        view.getRemoveItemButton().setOnAction(new EventHandler<ActionEvent>()
-        
-        {
-        	@Override
-        	public void handle(ActionEvent event) {
-        		
-            String selectedItem = cartListView.getSelectionModel().getSelectedItem();
-            if (selectedItem != null) {
-            	cartItems.remove(selectedItem);
-                cartListView.getItems().remove(selectedItem);
-                totalAmount-=extractPriceFromProduct(selectedItem.split(" - ")[0]);
-                totalAmountLabel.setText("Total amount: "+CashierDashboardController.totalAmount); 
-                System.out.println("Removed " + selectedItem + " from cart");
-                
+        Label totalAmountLabel = createLabel("", 14, "Bold");
+        totalAmountLabel.textProperty().bind(cartTotal);
+        ProductListView cartListView = new ProductListView(cartItems);
+
+        Button removeItem = view.createButton("Remove Item", 15);
+        removeItem.setOnAction(event -> {
+            int index = cartListView.getSelectionModel().getSelectedIndex();
+            if (index < 0) {
+                showAlert("Not selected", "Not selected");
+                return;
             }
-            else {
-            	showAlert("Not selected","Not selected");
-            }
-        	}
+            cartItems.remove(index);
         });
-        view.getCreateBillsButton().setOnAction(new EventHandler<ActionEvent>() {
-            @Override
-            public void handle(ActionEvent event) {
-           
-                openGenerateBillsWindow(cartListView);
-            }
-        });
-        HBox buttonLayout = new HBox(10);
-        buttonLayout.getChildren().addAll(view.getRemoveItemButton(),view.getCreateBillsButton());
-        viewCartLayout.getChildren().addAll(viewCartLabel, cartListView, buttonLayout,totalAmountLabel);
+        Button createBill = view.createButton("Create Bill", 15);
+        createBill.setOnAction(event -> checkoutCart());
+        HBox buttonLayout = new HBox(10, removeItem, createBill);
+        viewCartLayout.getChildren().addAll(viewCartLabel, cartListView, buttonLayout, totalAmountLabel);
         Scene viewCartScene = new Scene(viewCartLayout, 400, 300);
         viewCartStage.setTitle("View Cart");
         viewCartStage.setScene(viewCartScene);
@@ -176,29 +160,35 @@ public class CashierDashboardController {
         System.out.println("Shift Ended");
     }
 
-    private void openGenerateBillsWindow(ListView<String> cartList) {
-        ArrayList<Item> selectedItems = new ArrayList<>();
-        ArrayList<Integer> quantities = new ArrayList<>();
-        for (String cartEntry : cartList.getItems()) {
-            String itemName = cartEntry.split(" - ", 2)[0];
-            selectedItems.add(findItemByName(itemName));
-            quantities.add(1);
+    private double cartTotalAmount() {
+        double total = 0;
+        for (Item item : cartItems) {
+            total += item.getSellingPrice();
         }
+        return total;
+    }
 
+    private void checkoutCart() {
+        List<Item> soldItems = new ArrayList<>(cartItems);
         Bill bill;
         try {
-            bill = cashier.createBill(selectedItems, quantities);
+            bill = cashier.checkout(soldItems);
         } catch (IllegalArgumentException e) {
             showAlert("Checkout failed", e.getMessage());
             return;
         }
 
+        cartItems.clear();
+        showBill(bill, soldItems);
+    }
+
+    private void showBill(Bill bill, List<Item> soldItems) {
         Stage billStage = new Stage();
         VBox billLayout = new VBox(15);
         billLayout.setStyle("-fx-background-color: white; -fx-padding: 20;");
         Label billLabel = new Label("Bill Details");
         ListView<String> billList = new ListView<>();
-        for (Item item : selectedItems) {
+        for (Item item : soldItems) {
             billList.getItems().add(item.getItemName() + "-" + item.getSellingPrice());
         }
         Label totalLabel = createLabel("Total: $" + bill.getTotalAmountOfBill(), 16, "normal");
@@ -211,10 +201,6 @@ public class CashierDashboardController {
         billStage.setScene(billScene);
         billStage.setTitle("Create Bill");
         billStage.show();
-        totalAmount = 0;
-        totalAmountLabel.setText("Total amount: " + totalAmount);
-        cartList.getItems().clear();
-        cartItems.clear();
     }
 
     private void openGenerateBillsWindow() {
@@ -262,36 +248,10 @@ public class CashierDashboardController {
     
     
     
-    private void loadItems() {
-    	
-        for(Item item:cashier.getItem()) {
-        	allItems.add(item);
-        }
-    }
-    
-    private Item findItemByName(String name) {
-        for (int i = 0; i < this.allItems.size(); i++) {
-            if (allItems.get(i).getItemName().equals(name)) {
-                return allItems.get(i);
-            }
-        }
-        return null;
-    }
-
     private Label createLabel(String text, int fontSize, String fontWeight) {
         Label label = new Label(text);
         label.setStyle("-fx-font-size: " + fontSize + "px; -fx-font-weight: " + fontWeight + "; -fx-text-fill: black;");
         return label;
-    }
-    
-    private double extractPriceFromProduct(String product) {
-    	for(int i=0;i<allItems.size();i++) {
-    		if(allItems.get(i).getItemName().equals(product))
-    			return allItems.get(i).getSellingPrice();
-    	}
-    	
-    		return 0.0;
-       
     }
     
     private void showAlert(String title, String message) {

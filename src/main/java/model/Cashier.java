@@ -112,6 +112,15 @@ public class Cashier extends Employee implements Serializable {
     }
     public Sector getSector() {return this.sectorResponsible;}
 
+    /** Each occurrence in the dashboard cart represents one unit. */
+    public Bill checkout(List<Item> cart) {
+        if (cart == null) {
+            throw new IllegalArgumentException("The cart is missing.");
+        }
+        ArrayList<Item> items = new ArrayList<>(cart);
+        return createBill(items, new ArrayList<>(Collections.nCopies(items.size(), 1)));
+    }
+
     public Bill createBillOneItem(Item item, int quantity) {
         return createBill(new ArrayList<>(Collections.singletonList(item)),
                 new ArrayList<>(List.of(quantity)));

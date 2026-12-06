@@ -118,12 +118,12 @@
 \noindent
 \begin{minipage}{0.5\textwidth}
     \begin{flushleft}
-        \includegraphics[height=2cm]{um6p_logo.png} % Replace with actual UM6P logo filename
+        \IfFileExists{um6p_logo.png}{\includegraphics[height=2cm]{um6p_logo.png}}{\textsf{UM6P}} % Replace with actual UM6P logo filename
     \end{flushleft}
 \end{minipage}%
 \begin{minipage}{0.5\textwidth}
     \begin{flushright}
-        \includegraphics[height=2cm]{computing_logo.png} % Replace with actual College of Computing logo filename
+        \IfFileExists{computing_logo.png}{\includegraphics[height=2cm]{computing_logo.png}}{\textsf{College of Computing}} % Replace with actual College of Computing logo filename
     \end{flushright}
 \end{minipage}
 
@@ -177,7 +177,7 @@ and issue bills. Managers supervise cashiers and maintain inventory,
 while administrators manage employee accounts and review revenue and
 expense reports.
 
-We the following \href{https://github.com/martinvila22/Electronic-store-oop-javaFX}{GitHub repository} as the baseline for our refactoring.
+We use \href{https://github.com/martinvila22/Electronic-store-oop-javaFX/tree/b418b7261fc2eaf771df38afea6d92333793eb66}{commit \texttt{b418b72} of the original repository} as our baseline.
 We examine how the application distributes responsibilities across its
 classes and identify code smells that make its behavior difficult to
 test or modify.
@@ -713,7 +713,7 @@ left zero, one, or two units in stock depending on how it was entered.
 % model/Cashier.java:95--97, 126--159.
 
 \paragraph{Feature envy.}
-The restocking rule lives in a JavaFX event handler.
+Restocking is handled by the JavaFX controller.
 In \texttt{ManagerController}, \texttt{handleSupplyStore()} searches
 the manager's items, calculates the purchase cost, walks each
 supervised cashier's item list, and tells the manager how much was
@@ -827,7 +827,7 @@ point. Older setup code remains in comments after \texttt{main()}.
 
 \paragraph{Circular dependencies.}
 \texttt{ManagerDashboardView} passes itself to the controller it
-constructs. The \texttt{ManagerController} stores the view and
+constructs. That controller stores the view and
 registers handlers on its buttons. A test that constructs the view to
 display a product list also installs the handlers for supplying stock
 and removing products. The cashier and administrator dashboards have
@@ -864,7 +864,7 @@ In this section, we describe our refactoring approach.
 \subsection{CI/CD and Automated Testing}
 \label{subsec:ci-cd-testing}
 
-Our first change on the fork was to turn the checkout experiment in
+We turned the checkout experiment in
 \cref{subsec:baseline-testing} into repeatable JUnit tests. For example,
 selling the last two keyboards should produce a bill for 200 and leave
 zero units in stock, whether the cashier enters two separate units or
@@ -873,9 +873,9 @@ insufficient. A rejected sale should preserve the stock balance,
 revenue, bill history, and any receipts from earlier sales.
 
 \paragraph{Test suite.}
-Maven Surefire runs 20 unit tests covering billing, discounts, stock
-adjustments, and inventory counts. Maven Failsafe runs 23 integration
-tests and three headless JavaFX workflow tests. The integration tests
+In the initial suite, Maven Surefire ran 20 unit tests covering billing,
+discounts, stock adjustments, and inventory counts. Maven Failsafe ran
+23 integration tests and three headless JavaFX workflow tests. The integration tests
 reload saved records and read receipt files so that a correct result in
 memory cannot hide an incorrect result on disk. The JavaFX tests
 exercise one workflow per role. A cashier completes a sale and opens
@@ -901,6 +901,9 @@ branches. Coverage met the configured minimums. The first GitHub
 Actions run failed verification on both JDKs. For delivery, a
 pushed version tag matching \texttt{v*} publishes the Linux x86-64
 application archive to GitHub Releases only after both JDK builds pass.
+We chose an archive because the shop runs as a local desktop application.
+The archive includes the JavaFX libraries and uses the host graphical
+session to display the dashboards.
 
 
 \subsection{Consolidating Checkout}
@@ -975,12 +978,13 @@ classes and the shared checkout entry point.
 \node[checkout class, minimum width=6cm] (checkoutController) at (0,2.65) {
   \textbf{CashierDashboardController}
   \nodepart{two}
-  \texttt{- openGenerateBillsWindow(...): void}
+  \texttt{- checkoutCart(): void}
 };
 
 \node[checkout class, minimum width=6cm] (checkoutCashier) at (0,0) {
   \textbf{Cashier}
   \nodepart{two}
+  \texttt{+ checkout(cart: List<Item>): Bill}\\
   \texttt{+ createBill(...): Bill}\\
   \texttt{+ createBillOneItem(...): Bill}\\
   \texttt{- validateCheckout(...): Map}\\
@@ -1010,8 +1014,8 @@ classes and the shared checkout entry point.
 };
 
 \node[checkout note] (checkoutDelegation) at (7.7,2.65) {
-  \texttt{createBillOneItem(...)}\\
-  delegates to \texttt{createBill(...)}.
+  \texttt{checkout(...)} and \texttt{createBillOneItem(...)}\\
+  delegate to \texttt{createBill(...)}.
 };
 \draw[draw=black!50, densely dashed]
   (checkoutDelegation.south west) -- (checkoutCashier.north east);
@@ -1181,5 +1185,80 @@ records, cashier ID changes, and attempts to save against a truncated
 file. With the patch applied to \texttt{2ac9420}, all 51 tests passed
 on both JDK~17 and JDK~21, and the build met every JaCoCo coverage
 threshold.
+
+\clearpage
+\subsection{Assigning a Sector When Registering a Cashier}
+\label{subsec:cashier-registration}
+
+The administrator's dashboard used two different rules to find a sector.
+When editing a cashier, it searched the sectors already assigned to the
+administrator. When creating a cashier, it opened a file at an absolute
+Windows path on the original developer's machine. A valid sector could
+therefore appear on the dashboard and still be rejected by the registration
+form on another machine.
+
+In commit \texttt{9c41302}, we extracted the existing lookup into
+\texttt{findAssignedSector()} and used it in both forms. This applies the
+\emph{Don't Repeat Yourself} principle to the rule that determines which
+sectors an administrator may assign. The registration form now checks the
+sector before constructing a cashier, because the constructor writes a
+record. An unknown sector leaves the form open for correction.
+
+We tested both outcomes in one JavaFX workflow. Starting with two assigned
+sectors, the test removes the separate sector file, submits an unknown name,
+and verifies that no cashier record was written. It then submits
+\emph{Peripherals} in the same form and reloads the saved data. The new
+cashier appears in the administrator's roster with the sector's keyboard
+and its three units of stock.
+
+\subsection{Preserving Product Identity Through Checkout}
+\label{subsec:cart-product-identity}
+
+The cashier's cart stored each product as a string combining its name and
+price. At checkout, the controller split that string and searched the
+catalogue by name. Two products with the same name could resolve to the
+first match, and a name such as \emph{Cable - USB} contained the very
+delimiter used to recover it. Even when the cashier selected the correct
+row, checkout could bill a different product or fail to find it.
+
+Commits \texttt{a2eaba4} and \texttt{5267a93} separate presentation from
+product selection. The dashboard and the \emph{Add to Cart} window reuse
+\texttt{ProductListView}, which filters \texttt{Item} objects by name and
+formats each visible row. The cart retains the selected objects and derives
+its displayed total from their selling prices. On checkout, the controller
+passes a snapshot of the cart to \texttt{Cashier.checkout()}. Each occurrence
+represents one unit, so this method can delegate to the billing and stock
+checks described in \cref{subsec:refactoring-checkout}.
+
+A regression test creates two products named \emph{Cable - USB}, priced at
+10 and 25, with three units of each in stock. Selling two of the second
+product produces a bill for 50. One unit of that product remains, and all
+three units of the first product are still available. Checking both stock
+balances verifies which product was sold as well as how much was charged.
+
+\section{Results and Conclusion}
+\label{sec:conclusion}
+
+At commit \texttt{85ce267}, 12 of the first 46 tests failed. At
+\texttt{5267a93}, all 53 tests passed on JDK~17 and JDK~21, with 21 unit
+tests and 32 integration tests, including five headless JavaFX workflows.
+JaCoCo measured 42.0\% line coverage and 33.8\% branch coverage across the
+application. Within the \texttt{model} package, those figures were 51.3\%
+and 42.8\%. The test and coverage reports are available in the
+\href{https://github.com/lepetitzaini/Electronic-store-oop-javaFX/actions/runs/47702286951}{build for the evaluated commit}.
+
+The original experiment could charge for two keyboards while leaving one
+or both in stock. Both billing methods now deduct the full quantity, and
+\texttt{Cashier} rejects a shortage before changing stock or revenue.
+\texttt{CashierRepository} preserves the roster when one record changes,
+and expense reporting reads that roster without rewriting it. The cart
+now carries the cashier's product selection all the way to the bill.
+
+A separate check of the packaged Linux application confirmed that the bill,
+receipt, and updated stock survived a restart. It also exposed a remaining
+defect. Startup created the sample employees again, increasing the cashier
+roster from 10 records to 20. The next change should initialize demo data
+only for a new store, with a regression test that launches the application
+twice against the same data directory.
 
 \end{document}

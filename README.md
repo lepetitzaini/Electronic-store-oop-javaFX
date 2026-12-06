@@ -1,39 +1,44 @@
 # Electronic Store
 
-## Run the application
+Electronic Store is a JavaFX desktop application for an electronics shop. Cashiers sell products and issue receipts, managers receive stock and supervise cashiers, and administrators manage staff and review financial reports.
 
-Install JDK 17 or 21 and Maven. From the folder containing `pom.xml`, run
+This course project refactors checkout, cashier persistence, and product selection. The report documents the original design with UML diagrams and relates each change to the defect and regression test that motivated it. [Project report (PDF)](refactoring.pdf) · [LaTeX source](refactoring.tex) · [Original project at the baseline commit](https://github.com/martinvila22/Electronic-store-oop-javaFX/tree/b418b7261fc2eaf771df38afea6d92333793eb66)
+
+## Run from source
+
+Use a graphical desktop, JDK 17 or 21, and Apache Maven. From the directory containing `pom.xml`, run
 
 ```sh
+mvn -version
 mvn javafx:run
 ```
 
-The desktop application uses `src/dao/` for its own data. Startup seeds sample records.
+The first command shows the JDK Maven will use. Maven downloads the JavaFX libraries on the first build. The application creates its demo accounts and writes store data and receipts under `src/dao/`.
 
-## Automated tests
+## Try a sale
 
-Run `mvn clean test` for the JUnit unit tests, or `mvn clean verify` for the full suite.
+1. Choose **Proceed**, then **User**. For the seeded cashier account, enter `Ckortez` in **Employee ID** and `emilio` in **Password**. Choose **Login**.
+2. On the cashier dashboard, open **Add to Cart** and type `refrig` in the search box. Select **Refrigirator** (the spelling in the sample catalogue), priced at 420. Click **Add to Cart** twice, then close that window.
+3. Open **View Cart**. The cart should contain two rows and show a total of **840**. Choose **Create Bill** and check the total on the bill.
+4. On the dashboard, choose **Generate Bills** to see the receipt in the cashier's history. On a fresh store, selecting the same product in the dashboard now shows **38 units**, down from 40.
 
-| Layer | What it exercises |
+The other seeded dashboards are available from the same login screen.
+
+| Role | Employee ID | Demo password | Example workflow |
+| --- | --- | --- | --- |
+| Manager | `Mderden` | `tajler` | Receive stock from a supplier |
+| Administrator | `Admin` | `admin` | Add a cashier to an assigned sector or view expenses |
+
+**Known limitation.** Startup adds the sample employees again on each launch. In a two-launch check, the cashier roster grew from 10 to 20 records. The completed sale, receipt, and updated stock were still available after restart.
+
+## Run the tests
+
+| Command | What it runs |
 | --- | --- |
-| Unit | Bill arithmetic, discount boundaries, stock changes and inventory counts |
-| Integration | Checkout through both billing methods, receipts, reloaded cashier records, staff permissions and supplier replenishment |
-| JavaFX workflow | Employee sign-in, a two-unit cart sale and receipt history, a manager receiving stock, and the administrator's expense report |
+| `mvn clean test` | Unit tests for bills, discounts, stock, and product selection |
+| `mvn clean verify` | Unit tests, persistence and receipt integration tests, headless JavaFX workflows, and coverage checks |
 
-Surefire runs `*Test` and Failsafe runs `*IT`. The JavaFX cases use real controls with the headless Monocle toolkit. Each test starts with its own clean store contents under `target/store-tests/` because model constructors write files using relative paths.
+The five JavaFX workflows exercise a successful sale, correction of a rejected cart, manager restocking, cashier registration, and expense reporting. They run with Monocle and use isolated data under `target/store-tests/`. A graphical session is only required to launch the interactive application.
 
-Test results are in `target/surefire-reports/` and `target/failsafe-reports/`. JaCoCo combines both phases in `target/site/jacoco/index.html` (HTML) and `target/site/jacoco/jacoco.xml` (XML). The gates require 35% line and 25% branch coverage across the application, and 50% line and 40% branch coverage within the `model` package.
+At commit `5267a93`, all **53 tests** passed on JDK 17 and 21. Of these, 21 are unit tests and 32 are integration tests, including the five JavaFX workflows. After a full build, open `target/site/jacoco/index.html` for coverage or inspect `target/surefire-reports/` and `target/failsafe-reports/` for individual test results. The build requires 35% line and 25% branch coverage overall, and 50% line and 40% branch coverage in the model package. [Verified build and artifacts](https://github.com/lepetitzaini/Electronic-store-oop-javaFX/actions/runs/47702286951)
 
-At fork commit `c1c5637`, the regression assertions expose incomplete stock deductions, invalid sales that affect stock or revenue, and cashier records lost during updates or expense reporting. A failed assertion fails the build and blocks release.
-
-## Continuous integration and delivery
-
-GitHub Actions builds and tests pull requests and branch pushes on JDK 17 and 21. Each run uploads the test and coverage reports. Successful builds also provide a Linux x86-64 archive containing the application and its JavaFX libraries. A pushed version tag matching `v*` publishes the verified archive to GitHub Releases after both JDK jobs pass.
-
-To build the same distribution on Linux x86-64, run `mvn -Plinux-dist clean verify`. Extract `target/electronic-store-linux-x86_64.tar.gz` and launch `electronic-store/run.sh` in a graphical session with Java 17 or 21 on your path. The launcher stores application data under `${XDG_DATA_HOME:-$HOME/.local/share}/electronic-store`.
-
-## Cashier checkout baseline
-
-For a manual check on a fresh checkout, sign in with a seeded cashier account. Add an in-stock product twice, open the cart, create a bill and look for the receipt in the generated bills window. Compare the bill total with twice the displayed unit price.
-
-In a model-level run of the same sale, a Keyboard priced at 100 started with 10 units. Passing two cart entries of one unit each to the cashier produced two receipt lines at 100, a total of 200 and a remaining in-memory stock of 8. This records the behavior before the checkout refactor.

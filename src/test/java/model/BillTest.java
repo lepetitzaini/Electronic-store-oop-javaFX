@@ -1,9 +1,6 @@
 package model;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.time.LocalDate;
+import support.StoreFixture;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -16,15 +13,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-class BillTest {
+class BillTest extends StoreFixture {
     private Bill bill;
 
     @BeforeEach
-    void createBill() throws IOException {
-        Files.createDirectories(Path.of("src/dao"));
+    void createBill() {
         Item keyboard = new Item("Keyboard", 60, 100, null, 10);
-        Cashier cashier = new Cashier("Test", "Cashier", LocalDate.of(2000, 1, 1),
-                1, "Test address", "C01", "test", "E01", "cashier", 0);
+        Cashier cashier = cashier("C01", keyboard);
         bill = new Bill(new ArrayList<>(List.of(keyboard)),
                 new ArrayList<>(List.of(2)), cashier);
     }
@@ -44,5 +39,12 @@ class BillTest {
     @ValueSource(doubles = {-1, 101})
     void rejectsDiscountOutsideAllowedRange(double rate) {
         assertThrows(IllegalArgumentException.class, () -> bill.applyDiscount(rate));
+    }
+
+    @Test
+    void addingAnotherLineIncludesItsPriceAndQuantity() {
+        Item cable = new Item("Cable", 4, 12.50, null, 3);
+        bill.addItem(cable, 3);
+        assertEquals(237.50, bill.getTotalAmountOfBill(), 0.001);
     }
 }

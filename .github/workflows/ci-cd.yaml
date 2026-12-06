@@ -1,0 +1,95 @@
+name: Test and deliver Electronic Store
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify on JDK ${{ matrix.java }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['17', '21']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+          cache-dependency-path: pom.xml
+
+      - name: Build, test and measure coverage
+        run: mvn --batch-mode --no-transfer-progress -Plinux-dist clean verify
+
+      - name: Generate available coverage after a test failure
+        if: failure()
+        run: mvn --batch-mode --no-transfer-progress jacoco:report
+
+      - name: Upload test and coverage reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-jdk-${{ matrix.java }}
+          path: |
+            target/surefire-reports/
+            target/failsafe-reports/
+            target/site/jacoco/
+          retention-days: 14
+
+      - name: Check the packaged launcher and JavaFX modules
+        run: |
+          tar -xzf target/electronic-store-linux-x86_64.tar.gz -C "$RUNNER_TEMP"
+          app="$RUNNER_TEMP/electronic-store"
+          test -x "$app/run.sh"
+          java --module-path "$app/lib" --add-modules javafx.controls --dry-run \
+            -cp "$app/electronic-store.jar" main.Main
+
+      - name: Upload the tested Linux distribution
+        if: matrix.java == '17'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: electronic-store-linux-x86_64
+          path: target/electronic-store-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Publish a tagged GitHub Release
+    needs: verify
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: electronic-store-linux-x86_64
+          path: dist
+
+      - name: Attach the verified archive to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          archive=dist/electronic-store-linux-x86_64.tar.gz
+          if assets=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name'); then
+            if ! grep -Fxq -- "${archive##*/}" <<< "$assets"; then
+              gh release upload "$GITHUB_REF_NAME" "$archive"
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" "$archive" --verify-tag \
+              --title "$GITHUB_REF_NAME" --generate-notes
+          fi

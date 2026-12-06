@@ -902,4 +902,152 @@ Actions run failed verification on both JDKs. For delivery, a
 pushed version tag matching \texttt{v*} publishes the Linux x86-64
 application archive to GitHub Releases only after both JDK builds pass.
 
+
+\subsection{Consolidating Checkout}
+\label{subsec:refactoring-checkout}
+
+The tests in \cref{subsec:ci-cd-testing} reproduced a consequence of
+the duplicated checkout code identified in \cref{subsec:baseline-code-smells}.
+\texttt{createBill()} deducted one unit per cart row, while
+\texttt{createBillOneItem()} recorded the sale without deducting stock.
+A stock shortage could also interrupt checkout after a bill and its
+revenue had been recorded in memory.
+
+\paragraph{Design technique and principle.}
+We used method delegation and the \emph{Extract Method} refactoring to
+apply the \emph{Don't Repeat Yourself} (DRY) principle.
+\texttt{createBillOneItem()} now builds a one-line cart and delegates to
+\texttt{createBill()}, so both entry points use the same rules for
+validation, stock deduction, and recording sales. We extracted
+\texttt{validateCheckout()} for cart and stock checks and
+\texttt{recordRevenue()} for the daily and cumulative totals. The
+existing \texttt{addAmount()} method also uses the revenue helper.
+
+\paragraph{Validation and stock updates.}
+Checkout validates the entire cart before it constructs a bill or
+changes stock. It rejects empty carts, mismatched item and quantity
+lists, missing items or quantities, and non-positive quantities.
+The stock check groups cart rows
+that refer to the same \texttt{Item} object. For example, two rows
+requesting one keyboard each require two units in stock. Each row's
+quantity is checked against the stock still available after accounting
+for earlier rows, which also prevents overflow when summing quantities.
+
+After validation, \texttt{Cashier} creates the bill from the original
+cart rows, deducts the total quantity for each item, and records the
+bill and revenue. \texttt{Bill} then uses the existing
+\texttt{ReceiptWriter}. The controller relies on the save at the end of
+\texttt{createBill()}, which removes an extra disk write per cart row.
+The dashboard displays the bill after checkout succeeds. If validation
+fails, it displays the error and lets the cashier edit the cart and
+retry. \Cref{fig:refactored-checkout-classes} shows the participating
+classes and the shared checkout entry point.
+
+% Preamble: \usepackage{tikz,adjustbox}
+%           \usetikzlibrary{arrows.meta,shapes.multipart}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[
+  checkout class/.style={
+    rectangle split, rectangle split parts=2,
+    rectangle split part align={center,left},
+    rectangle split part fill={checkoutClassHead,white},
+    draw=black!80, line width=.55pt,
+    inner xsep=5pt, inner ysep=3.5pt,
+    align=left, font=\footnotesize\sffamily
+  },
+  checkout association/.style={
+    draw=black!80, line width=.55pt, -{Straight Barb[length=4pt]}
+  },
+  checkout dependency/.style={
+    checkout association, densely dashed
+  },
+  checkout label/.style={
+    font=\scriptsize\sffamily, inner sep=2pt
+  },
+  checkout note/.style={
+    draw=black!45, fill=gray!5, align=left,
+    inner sep=5pt, font=\footnotesize\sffamily
+  }
+]
+\definecolor{checkoutClassHead}{RGB}{231,239,243}
+\node[checkout class, minimum width=6cm] (checkoutController) at (0,2.65) {
+  \textbf{CashierDashboardController}
+  \nodepart{two}
+  \texttt{- openGenerateBillsWindow(...): void}
+};
+
+\node[checkout class, minimum width=6cm] (checkoutCashier) at (0,0) {
+  \textbf{Cashier}
+  \nodepart{two}
+  \texttt{+ createBill(...): Bill}\\
+  \texttt{+ createBillOneItem(...): Bill}\\
+  \texttt{- validateCheckout(...): Map}\\
+  \texttt{- recordRevenue(amount: double): void}\\
+  \texttt{+ update(): void}
+};
+
+\node[checkout class, minimum width=5cm] (checkoutBill) at (7.7,0) {
+  \textbf{Bill}
+  \nodepart{two}
+  \texttt{+ getTotalAmountOfBill(): double}\\
+  \texttt{\textasciitilde{} writeReceipt(): void}
+};
+
+\node[checkout class, minimum width=5cm] (checkoutItem) at (0,-2.85) {
+  \textbf{Item}
+  \nodepart{two}
+  \texttt{- quantity: int}\\
+  \texttt{+ getQuantity(): int}\\
+  \texttt{+ decreaseStock(quantity: int): void}
+};
+
+\node[checkout class, minimum width=5cm] (checkoutWriter) at (7.7,-2.85) {
+  \textbf{ReceiptWriter}
+  \nodepart{two}
+  \texttt{\textasciitilde{} \underline{write(...): void}}
+};
+
+\node[checkout note] (checkoutDelegation) at (7.7,2.65) {
+  \texttt{createBillOneItem(...)}\\
+  delegates to \texttt{createBill(...)}.
+};
+\draw[draw=black!50, densely dashed]
+  (checkoutDelegation.south west) -- (checkoutCashier.north east);
+
+\draw[checkout association] (checkoutController.south) --
+  node[checkout label,right]{\texttt{cashier}}
+  node[checkout label,left=3pt,pos=.78]{1} (checkoutCashier.north);
+\draw[checkout association] (checkoutCashier.east) --
+  node[checkout label,above]{\texttt{bills}}
+  node[checkout label,below=3pt,pos=.80]{0..*} (checkoutBill.west);
+\draw[checkout association] (checkoutCashier.south) --
+  node[checkout label,right]{\texttt{items}}
+  node[checkout label,left=3pt,pos=.78]{0..*} (checkoutItem.north);
+\draw[checkout association] (checkoutBill.south west) --
+  node[checkout label,sloped,above]{\texttt{items}}
+  node[checkout label,sloped,below=2pt,pos=.80]{0..*}
+  (checkoutItem.north east);
+\draw[checkout dependency] (checkoutBill.south) --
+  node[checkout label,right]{writes receipt via} (checkoutWriter.north);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Selected classes and operations in the refactored checkout.
+Solid arrows denote navigable associations, and the dashed arrow from
+\texttt{Bill} denotes a usage dependency.}
+\label{fig:refactored-checkout-classes}
+\end{figure}
+
+\paragraph{Verification.}
+All 22 tests for checkout, receipts, and the cashier workflow passed,
+including the ten cases that failed before the patch.
+We added a test for a quantity sum exceeding the integer range and
+a JavaFX test that corrects an oversized cart after a stock rejection
+and completes the sale. The full suite passed 46 of 48 tests on both
+JDK~17 and JDK~21, up from 34 of 46 at \texttt{85ce267}. The two
+remaining failures concern cashier records overwritten during an
+employee update and when opening the expense report.
+
+
 \end{document}

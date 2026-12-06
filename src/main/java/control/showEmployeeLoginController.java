@@ -1,9 +1,10 @@
 package control;
 
 import java.io.*;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
-
-
+import dao.CashierRepository;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.PasswordField;
@@ -16,7 +17,6 @@ import view.*;
 public class showEmployeeLoginController {
 	private TextField idField = new TextField();
 	private PasswordField passwordField = new PasswordField();
-    private File inputFileCashier = new File("src/dao/cashiers.dat");
     private File inputFileManager = new File("src/dao/managers.dat");
     private File inputFileAdministrator = new File("src/dao/administrators.dat");
     private ShowEmployeeLoginView view;
@@ -78,32 +78,17 @@ public class showEmployeeLoginController {
 
 
     public Cashier checkCashier(String username, String password) {
-        try (ObjectInputStream reader = new ObjectInputStream(new FileInputStream(inputFileCashier))) {
-            System.out.println("File opened for reading cashiers.");
-            while (true) {
-                try {
-                	
-                    Cashier cashier = (Cashier) reader.readObject();
-                  System.out.println(" Checking:"+cashier);
-                    if (cashier.logIn(username, password)) {
-                         return cashier;  
-                    }
-                } catch (EOFException ex) {
-                    System.out.println("Reached the end of file for cashiers.");
-                    break;  // End of file reached, break out of the loop
-                } catch (ClassCastException ex) {
-                    System.out.println("Class cast error: " + ex.getMessage());
-                    ex.printStackTrace();  // Print any casting errors
-                }
-            }
-        } catch (IOException | ClassNotFoundException ex) {
-            System.out.println("Error reading the file: " + ex.getMessage());
-            ex.printStackTrace();  // Print any IO or ClassNotFound exceptions
+        try {
+            return CashierRepository.local().findAll().stream()
+                    .filter(cashier -> cashier.logIn(username, password))
+                    .findFirst().orElse(null);
+        } catch (IOException e) {
+            Logger.getLogger(showEmployeeLoginController.class.getName())
+                    .log(Level.WARNING, "Could not read cashier records.", e);
+            showAlert("Login unavailable", "Could not read cashier records.");
+            return null;
         }
-        System.out.println("Cashier not found with provided credentials.");
-        return null;  // No matching cashier found, return null
     }
-
 
     public Manager checkManager(String username, String password) {
         try (ObjectInputStream reader = new ObjectInputStream(new FileInputStream(inputFileManager))) {

@@ -1,23 +1,19 @@
 package model;
 
 
-import java.io.EOFException;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.Collections;
+import java.util.Date;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
-import dao.*;
+import dao.CashierRepository;
 
 public class Cashier extends Employee implements Serializable {
     /**
@@ -35,7 +31,8 @@ public class Cashier extends Employee implements Serializable {
     private boolean permissionToWork;
     private  double totalAmountWon;
     private Date startingDay;
-    private transient File  outputFile=new File("src/dao/cashiers.dat");
+    private static final Logger LOGGER = Logger.getLogger(Cashier.class.getName());
+    private static final CashierRepository REPOSITORY = CashierRepository.local();
 
     public Cashier(String name,String surname,LocalDate dateOfBirth,int phoneNr,
                    String address,String cashierId,String password,String employeeId,String role,
@@ -49,48 +46,33 @@ public class Cashier extends Employee implements Serializable {
         startingDay=new Date();
         items.addAll(item);
         this.sectorResponsible=sectorReponsible;
-        writeToFile();
+        register();
     }
 
     public Cashier(String name,String surname,LocalDate dateOfBirth,int phoneNr,
                    String address,String cashierId,String password,String employeeId,String role,
                    double salary){
-        super(name,surname,dateOfBirth,phoneNr,address,cashierId,password,employeeId,role,salary);
-        this.cashierId = cashierId;
-        Cashier.totalAmountOfBills = 0;
-        this.totalForDay = 0.0;
-        this.dayOfWork = 0;
-        this.permissionToWork = true ;
-        startingDay=new Date();
-        writeToFile();
+        this(name, surname, dateOfBirth, phoneNr, address, cashierId, password, employeeId, role,
+                salary, null, new ArrayList<>());
     }
 
-    private void writeToFile() {
-        try(FileOutputStream outputStream=new FileOutputStream(outputFile, true))
-        {
-            ObjectOutputStream writer;
-
-            if(outputFile.length()>0)
-                writer=new HeaderlessObjectOutputStream(outputStream);
-            else
-                writer=new ObjectOutputStream(outputStream);
-            writer.writeObject(this);
-
-            
+    private void register() {
+        try {
+            REPOSITORY.add(this);
+        } catch (IOException e) {
+            LOGGER.log(Level.WARNING, "Could not register cashier.", e);
         }
-        catch(IOException ex)
-        {
-            System.out.println("Error during writing item"+ ex.getMessage());
-        }
-
     }
-
 
     public void setPermission(boolean b) {permissionToWork=b;
         update();
     }
-    public void setCashierId(String newS) {cashierId=newS;
-        update();
+    public void setCashierId(String newId) {
+        String previousId = cashierId;
+        cashierId = newId;
+        if (!save(previousId)) {
+            cashierId = previousId;
+        }
     }
     public void setSector(Sector s) {sectorResponsible=s;
         update();
@@ -253,21 +235,16 @@ public class Cashier extends Employee implements Serializable {
     }
 
     public void update() {
-        try(ObjectOutputStream outputStream = new ObjectOutputStream(new FileOutputStream("src/dao/cashiers.dat"))) {
-            {
+        save(cashierId);
+    }
 
-                outputStream.writeObject(this);
-            }
-            
-
-        } catch (IOException ex) {
-            
+    private boolean save(String previousId) {
+        try {
+            REPOSITORY.save(previousId, this);
+            return true;
+        } catch (IOException e) {
+            LOGGER.log(Level.WARNING, "Could not save cashier changes.", e);
+            return false;
         }
     }
-
-    	 
-    }
-    
-
-
-
+}

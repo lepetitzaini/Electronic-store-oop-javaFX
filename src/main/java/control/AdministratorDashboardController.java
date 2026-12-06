@@ -736,7 +736,6 @@ public class AdministratorDashboardController {
 
          contentGrid.add(new Label("Total for cashier salary:"), 0, 0);
          for(Cashier cashier:administrator.getCashiers()) {
-        	 cashier.update();
         	 sum+=cashier.getSalary();
          }
          contentGrid.add(new Label(sum+" "), 1, 0);

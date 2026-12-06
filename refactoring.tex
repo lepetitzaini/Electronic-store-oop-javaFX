@@ -1050,4 +1050,136 @@ remaining failures concern cashier records overwritten during an
 employee update and when opening the expense report.
 
 
+\clearpage
+\subsection{Separating Cashier Persistence from Reporting}
+\label{subsec:refactoring-cashier-persistence}
+
+The two failures recorded in \cref{subsec:refactoring-checkout} came
+from the same write operation. \texttt{Cashier.update()} opened
+\texttt{cashiers.dat} in overwrite mode and saved only the current
+cashier. Updating a cashier's permissions could therefore erase other
+records. Opening the expense report triggered the same write once for
+each cashier included in the salary total.
+
+\paragraph{Repository pattern and Single Responsibility Principle.}
+We introduced \texttt{CashierRepository} to own the file path,
+serialization, and record updates. The \texttt{Cashier} constructors
+and \texttt{update()} delegate storage to the repository.
+The login controller reads cashier records through
+\texttt{findAll()} and uses \texttt{Cashier.logIn()} to check
+credentials. The repository gives reading and writing one owner, so
+a change to the storage format has a single place to be made.
+
+\paragraph{Command--Query Separation.}
+We removed the save calls from \texttt{handleGeneralReports()}.
+The expense report obtains the cashiers from \texttt{Administrator}
+and sums their salaries. Registration and updates invoke the
+repository's write methods. \Cref{fig:cashier-persistence-classes}
+shows the reporting, login, and persistence dependencies.
+
+\paragraph{Preserving the cashier roster.}
+A save loads the roster under a file lock and matches the record by
+cashier ID and employee ID. When a cashier ID changes, the repository
+uses the previous ID to locate the record and replaces it with the
+updated one. The repository consolidates older copies of that same
+record and preserves the other cashiers. It writes the resulting
+roster to a temporary file and then atomically replaces the data file.
+The reader also handles the legacy format, in which each appended
+record started its own table of serialized object references.
+
+% Preamble: \usepackage{tikz,adjustbox}
+%           \usetikzlibrary{arrows.meta,shapes.multipart}
+\begin{figure}[htbp]
+\centering
+\begin{adjustbox}{max width=\linewidth}
+\begin{tikzpicture}[
+  persistence class/.style={
+    rectangle split, rectangle split parts=2,
+    rectangle split part align={center,left},
+    rectangle split part fill={persistenceClassHead,white},
+    draw=black!80, line width=.55pt,
+    inner xsep=5pt, inner ysep=3.5pt,
+    align=left, font=\footnotesize\sffamily
+  },
+  persistence association/.style={
+    draw=black!80, line width=.55pt, -{Straight Barb[length=4pt]}
+  },
+  persistence dependency/.style={
+    persistence association, densely dashed
+  },
+  persistence label/.style={
+    font=\scriptsize\sffamily, inner sep=2pt
+  }
+]
+\definecolor{persistenceClassHead}{RGB}{231,239,243}
+
+\node[persistence class, minimum width=5.9cm] (reportController) at (0,3.45) {
+  \textbf{AdministratorDashboardController}
+  \nodepart{two}
+  \texttt{- handleGeneralReports(): void}
+};
+\node[persistence class, minimum width=5.9cm] (reportAdmin) at (0,1.35) {
+  \textbf{Administrator}
+  \nodepart{two}
+  \texttt{+ getCashiers(): ArrayList<Cashier>}
+};
+\node[persistence class, minimum width=5.9cm] (storedCashier) at (0,-1.2) {
+  \textbf{Cashier}
+  \nodepart{two}
+  \texttt{+ getSalary(): double}\,{\scriptsize (inherited)}\\
+  \texttt{+ setCashierId(newId: String): void}\\
+  \texttt{+ update(): void}
+};
+\node[persistence class, minimum width=6.35cm] (cashierLogin) at (8.4,3.45) {
+  \textbf{showEmployeeLoginController}
+  \nodepart{two}
+  \texttt{+ checkCashier(...): Cashier}
+};
+\node[persistence class, minimum width=6.35cm] (cashierRepository) at (8.4,-1.2) {
+  \textbf{CashierRepository}
+  \nodepart{two}
+  \texttt{- file: Path}\\
+  \texttt{- lockFile: Path}\\
+  \texttt{+ \underline{local(): CashierRepository}}\\
+  \texttt{+ findAll(): List<Cashier>}\\
+  \texttt{+ add(cashier: Cashier): void}\\
+  \texttt{+ save(previousId, cashier): void}
+};
+
+\draw[persistence association] (reportController.south) --
+  node[persistence label,right]{\texttt{administrator}}
+  node[persistence label,left=3pt,pos=.86]{1} (reportAdmin.north);
+\draw[persistence association] (reportAdmin.south) --
+  node[persistence label,right]{\texttt{cashiers}}
+  node[persistence label,left=3pt,pos=.86]{0..*} (storedCashier.north);
+\draw[persistence dependency] (reportController.east) -- (3.55,3.45)
+  |- ([yshift=17pt]storedCashier.east)
+  node[persistence label,pos=.30,right]{\texttt{getSalary()}};
+
+\draw[persistence dependency] (cashierLogin.south) --
+  node[persistence label,right]{\texttt{findAll()}} (cashierRepository.north);
+\draw[persistence association] ([yshift=3pt]storedCashier.east) --
+  node[persistence label,above]{\texttt{\underline{REPOSITORY}}}
+  node[persistence label,below]{\texttt{add / save}}
+  ([yshift=3pt]cashierRepository.west);
+\draw[persistence dependency] ([yshift=-15pt]cashierRepository.west) --
+  node[persistence label,below=2pt]{record type}
+  ([yshift=-15pt]storedCashier.east);
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Selected classes for cashier persistence and expense reporting.
+Solid arrows denote navigable associations, and dashed arrows denote
+usage dependencies.}
+\label{fig:cashier-persistence-classes}
+\end{figure}
+
+\paragraph{Verification.}
+The cashier-update test now recovers both records after one cashier
+changes, and the expense-report test verifies the salary total and
+compares the data file byte for byte. Three new tests cover legacy
+records, cashier ID changes, and attempts to save against a truncated
+file. With the patch applied to \texttt{2ac9420}, all 51 tests passed
+on both JDK~17 and JDK~21, and the build met every JaCoCo coverage
+threshold.
+
 \end{document}

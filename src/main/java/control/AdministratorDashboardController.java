@@ -324,14 +324,7 @@ public class AdministratorDashboardController {
             String salary = salaryField.getText();
             String sector = sectorField.getText();
 
-            Sector sec = null;
-            for (Sector s : administrator.getSectors()) {
-                if (s.getSectorName().equals(sector)) {
-                    sec = s;
-                    break;
-                }
-            }
-
+            Sector sec = findAssignedSector(sector);
             if (sec == null) {
                 adminView.showErrorAlert("Not possible, not a real sector");
                 return;
@@ -543,14 +536,15 @@ public class AdministratorDashboardController {
                 String password = passwordField.getText();
                 String employeeId = employeeIdField.getText();
                 double salary = Double.parseDouble(salaryField.getText());
-                String sectorName=sectorField.getText();
+                Sector sector = findAssignedSector(sectorField.getText());
+                if (sector == null) {
+                    showAlert("Unknown sector", "Enter a sector assigned to this administrator.");
+                    return;
+                }
 
-                Sector sector=checkSector(sectorName);
-
-
-                Cashier c= new Cashier(firstName,lastName,dateOfBirth,phone,address,cashierId,password,employeeId,
-                        "Cashier",salary,sector,sector.getItems());
-                administrator.addCashier(c);
+                Cashier newCashier = new Cashier(firstName, lastName, dateOfBirth, phone, address,
+                        cashierId, password, employeeId, "Cashier", salary, sector, sector.getItems());
+                administrator.addCashier(newCashier);
                 popupStage.close();
             } catch (Exception e) {
                 showAlert("Invalid Input", "Please fill out the form correctly.");
@@ -576,6 +570,16 @@ public class AdministratorDashboardController {
         } else {
             showAlert("Remove Cashier", "No cashier selected.");
         }
+    }
+
+    private Sector findAssignedSector(String sectorName) {
+        if (sectorName == null || sectorName.isBlank()) {
+            return null;
+        }
+        return administrator.getSectors().stream()
+                .filter(sector -> sectorName.equals(sector.getSectorName()))
+                .findFirst()
+                .orElse(null);
     }
 
     private Sector checkSector(String sectorName) {

@@ -2,10 +2,12 @@ package view;
 
 import javafx.application.Platform;
 import javafx.scene.control.Button;
+import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.GridPane;
 import javafx.stage.Stage;
 import javafx.stage.Window;
 import main.Main;
@@ -25,6 +27,8 @@ import java.nio.file.Files;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
@@ -140,6 +144,65 @@ class StoreWorkflowIT extends StoreFixture {
     }
 
     @Test
+    void administratorCanCreateACashierFromAnAssignedSector() throws Exception {
+        Supplier supplier = new Supplier(true, "Fixture supplier");
+        Item keyboard = new Item("Keyboard", 60, 100, supplier, 3);
+        Sector peripherals = new Sector(new ArrayList<>(List.of(keyboard)), "Peripherals",
+                new int[]{3}, new ArrayList<>(List.of(supplier)));
+        Sector accessories = new Sector(new ArrayList<>(), "Accessories", new int[]{}, new ArrayList<>());
+        new Administrator("Test", "Admin", LocalDate.of(1990, 1, 1),
+                1, "Test address", "A01", "test", "A01-employee", "Administrator", 100,
+                new ArrayList<>(), new ArrayList<>(), new ArrayList<>(List.of(accessories, peripherals)));
+        Files.delete(DATA.resolve("sectors.dat"));
+
+        // Add Cashier uses showAndWait(). Submit the form in its nested event loop.
+        var add = onFxThread(() -> {
+            Stage dashboard = signIn("A01");
+            assertEquals("Administrator Dashboard", dashboard.getTitle());
+            button(dashboard, "Add Cashier").fire();
+            return null;
+        });
+        onFxThread(() -> {
+            Stage form = window("Add New Cashier");
+            try {
+                var fields = Map.of(
+                        "First Name:", "Taylor", "Last Name:", "Morgan",
+                        "Phone Number:", "123456789", "Address:", "Test address",
+                        "Cashier ID:", "C42", "Password:", "test",
+                        "Employee ID:", "C42-employee", "Salary:", "100",
+                        "Sector", "Unassigned");
+                fields.forEach((label, value) -> labeledTextField(form, label).setText(value));
+                ((DatePicker) form.getScene().lookup(".date-picker")).setValue(LocalDate.of(2000, 1, 1));
+                button(form, "Submit").fire();
+                Stage alert = window("Unknown sector");
+                try {
+                    assertTrue(form.isShowing(), "the form should stay open for corrections");
+                    assertFalse(Files.exists(DATA.resolve("cashiers.dat")), "invalid form must not save a cashier");
+                } finally {
+                    alert.close();
+                }
+
+                labeledTextField(form, "Sector").setText("Peripherals");
+                button(form, "Submit").fire();
+                assertFalse(form.isShowing(), "valid cashier form should close after saving");
+            } finally {
+                form.close();
+            }
+            return null;
+        }).get(20, SECONDS);
+        add.get(20, SECONDS);
+
+        Cashier saved = savedCashier();
+        assertTrue(saved.logIn("C42", "test"));
+        assertEquals("Peripherals", saved.getSector().getSectorName());
+        assertEquals(List.of("Keyboard"), saved.getItem().stream().map(Item::getItemName).toList());
+        assertEquals(3, saved.getItem().get(0).getQuantity());
+        var administrators = records("administrators.dat", Administrator.class);
+        assertEquals(List.of("C42"),
+                administrators.get(0).getCashiers().stream().map(Cashier::getCashierId).toList());
+    }
+
+    @Test
     void viewingExpensesShowsBothSalariesAndLeavesTheCashierFileIntact() throws Exception {
         Cashier first = cashier("C01");
         Cashier second = cashier("C02");
@@ -213,6 +276,16 @@ class StoreWorkflowIT extends StoreFixture {
         return stage.getScene().getRoot().lookupAll(".button").stream().map(Button.class::cast)
                 .filter(button -> text.equals(button.getText())).findFirst()
                 .orElseThrow(() -> new AssertionError("Missing button " + text + " in " + stage.getTitle()));
+    }
+
+    private static TextField labeledTextField(Stage stage, String caption) {
+        GridPane form = (GridPane) stage.getScene().getRoot();
+        Label label = form.getChildren().stream().filter(Label.class::isInstance).map(Label.class::cast)
+                .filter(candidate -> caption.equals(candidate.getText().trim())).findFirst()
+                .orElseThrow(() -> new AssertionError("Missing label " + caption));
+        return form.getChildren().stream().filter(TextField.class::isInstance).map(TextField.class::cast)
+                .filter(field -> Objects.equals(GridPane.getRowIndex(label), GridPane.getRowIndex(field)))
+                .findFirst().orElseThrow(() -> new AssertionError("Missing field for " + caption));
     }
 
     private static Stage window(String title) {

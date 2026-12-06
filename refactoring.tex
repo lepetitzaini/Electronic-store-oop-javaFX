@@ -493,7 +493,7 @@ employee object.
 
 \begin{figure}[htbp]
       \centering
-\begin{adjustbox}{max totalheight=0.6\textheight}
+\begin{adjustbox}{max totalheight=0.7\textheight}
 {\centering
 \begin{adjustbox}{max width=\linewidth}
 \begin{tikzpicture}[
@@ -622,6 +622,239 @@ saves the cashier. The controller then calls \texttt{updateStock} once
 per cart entry. Each call reads the current quantity, writes the same
 value back, and saves the cashier again. This single sale therefore
 writes \texttt{cashiers.dat} three times.
+
+% Flush any pending UML figures before starting this subsection.
+\subsection{Baseline Testing and Observed Defects}
+\label{subsec:baseline-testing}
+
+We examined checkout at commit \texttt{b418b72} of the original
+\emph{Electronic Store} repository. We called its model methods from
+JShell. Each trial used a fresh working directory with its own
+\texttt{src/dao}, a cashier with no prior sales, and a keyboard with a
+unit selling price of 100.
+
+\paragraph{Selling the last two keyboards.}
+With two units in stock, selling both should produce a bill for 200
+and leave zero units. We first passed the same \texttt{Item} twice to
+\texttt{createBill}, with quantities \texttt{[1, 1]}. This is how the
+JavaFX cart represents the sale in \cref{fig:baseline-checkout-sequence}.
+We then supplied a single quantity of two through each public billing
+method.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Checkout results for the same sale, starting with two keyboards
+           in stock at 100 each.}
+  \label{tab:baseline-checkout}
+  \begin{tabular}{@{}llrr@{}}
+    \hline
+    \textbf{Cashier method} & \textbf{Quantity input} &
+    \textbf{Bill total} & \textbf{Units left} \\
+    \hline
+    \texttt{createBill}        & \texttt{[1, 1]} (cart) & 200 & 0 \\
+    \texttt{createBill}        & \texttt{[2]}           & 200 & 1 \\
+    \texttt{createBillOneItem} & \texttt{2}             & 200 & 2 \\
+    \hline
+  \end{tabular}
+\end{table}
+
+All three calls charged the correct amount (\cref{tab:baseline-checkout}).
+The stock balances differ because \texttt{createBill} calls
+\texttt{decreaseStock(1)} once per list entry, and
+\texttt{createBillOneItem} records the sale without deducting stock.
+
+\paragraph{Requesting two keyboards when only one remains.}
+We repeated the cart call with one unit in stock. To reproduce this
+input in the dashboard, add the keyboard twice, open \emph{View Cart},
+and select \emph{Create Bill}. We expected checkout to reject the sale
+before changing stock or recording revenue.
+
+The second stock deduction raised \texttt{IllegalArgumentException}.
+By then, the stock in memory had fallen to zero, the cashier had
+recorded one bill and 200 in daily sales, and a receipt for 200 existed
+on disk. Reloading the cashier from \texttt{cashiers.dat} showed zero
+bills and one keyboard still in stock. The \texttt{Bill} constructor
+writes the receipt before the stock deductions begin, and
+\texttt{createBill} saves the cashier only after the final deduction.
+An unsuccessful checkout can therefore leave a receipt for a sale
+missing from the saved cashier history.
+
+\subsection{Code Smells in the Baseline}
+\label{subsec:baseline-code-smells}
+
+In this section, we inspect the baseline project 
+and expose some of its code smells.
+
+\paragraph{Large class.}
+The 1,024-line \texttt{AdministratorDashboardController} builds employee
+forms, handles work permissions, reads sector records from disk, and
+calculates figures for expense and revenue reports. Changing how a
+manager is registered and changing how monthly expenses are calculated
+both require editing this class. These independent reasons for change
+illustrate a violation of the Single Responsibility Principle.
+
+\paragraph{Long method.}
+In \texttt{ManagerController}, \texttt{handleAddProduct()} spans
+lines~134--240. It builds a seven-field JavaFX form, looks up the
+sector and supplier, validates and converts the input, constructs an
+\texttt{Item}, adds it to the manager and each supervised cashier, and
+refreshes the view. The form requires an existing sector, yet the code
+that registers the product never adds it to that sector.
+% control/ManagerController.java:134--240, especially 175--216.
+
+\paragraph{Duplicated code.}
+The cashier's \texttt{createBill()} and \texttt{createBillOneItem()}
+both construct a bill, append it to the cashier's history, update
+revenue, and save the cashier. Their stock rules have diverged.
+The first deducts one unit per list entry regardless of the quantity
+on that entry. The second omits the deduction. In
+\cref{tab:baseline-checkout}, the same two-keyboard sale therefore
+left zero, one, or two units in stock depending on how it was entered.
+% model/Cashier.java:95--97, 126--159.
+
+\paragraph{Feature envy.}
+The restocking rule lives in a JavaFX event handler.
+In \texttt{ManagerController}, \texttt{handleSupplyStore()} searches
+the manager's items, calculates the purchase cost, walks each
+supervised cashier's item list, and tells the manager how much was
+spent. The handler needs to know who holds the stock and how to account
+for a purchase. Reusing that rule elsewhere would require extracting
+it from the button action or repeating it.
+% control/ManagerController.java:63--116, especially 75--99.
+
+\paragraph{Divergent change.}
+A single class, \texttt{Bill}, owns the price calculation, the text
+printed on a receipt, and the file to which it is written. A change to
+pricing and a change to receipt layout therefore affect the same class
+for different reasons. Constructing a bill writes its receipt before
+the cashier attempts the first stock deduction.
+That ordering explains the receipt left on disk after the rejected sale
+in \cref{subsec:baseline-testing}.
+% model/Bill.java:23--61, 90--96. model/Cashier.java:149--158.
+
+\paragraph{Shotgun surgery.}
+One decision about where to store employee records is spread across
+several classes. For example, \texttt{Cashier} names
+\texttt{src/dao/cashiers.dat} when appending a record and again when
+saving an update. The login controller independently names the same
+file when reading it. Moving the records would require coordinated
+edits. The sector code already shows the cost of this arrangement.
+\texttt{Sector} writes to \texttt{src/dao/sectors.dat}, while the
+administrator's sector lookup reads \texttt{sector.dat} from an
+absolute Windows path.
+% model/Cashier.java:35, 65--74, 240--244. control/showEmployeeLoginController.java:19--21.
+% model/Sector.java:19, 37--50. control/AdministratorDashboardController.java:581--597.
+
+\paragraph{Long parameter list.}
+One \texttt{Manager} constructor takes 14 positional arguments,
+including two adjacent string identifiers and four collections.
+The employee identifier is sixth in that constructor and last in the
+ten-argument overload used by the administrator's form. That overload
+discards the birth date and phone number collected by the form and
+passes the address as the username to the superclass constructor.
+The call compiles despite losing information.
+% model/Manager.java:31--52. model/Employee.java:17--32. model/User.java:23--36.
+% control/AdministratorDashboardController.java:212--230.
+
+\paragraph{Message chains.}
+The cashier dashboard calls
+\texttt{cashier.\allowbreak getbills().\allowbreak get(i).\allowbreak getFile()}
+to locate a receipt. It opens the file and selects lines beginning
+with the receipt writer's exact item
+label, including its leading space. The dashboard thus depends on
+the cashier's list, the bill's storage, and the receipt's wording.
+Changing that label alone can make item details disappear from the
+history view. This illustrates the coupling described by the Law of
+Demeter.
+% control/CashierDashboardController.java:249--265. model/Bill.java:44--57, 70--72.
+
+\subsubsection*{Further findings in the baseline}
+
+\paragraph{Parallel lists.}
+\texttt{Bill} stores items and quantities in separate lists and pairs
+them by index when computing the total. \texttt{Sector} uses the same
+representation. Its \texttt{deleteAnItem()} removes only the item.
+For example, if the first item has zero units and the second has five,
+deleting the first leaves the second paired with zero in the sector's
+availability check.
+% model/Bill.java:17--18, 90--96. model/Sector.java:22--37, 72--87, 90--109.
+
+\paragraph{Primitive obsession and type codes.}
+The administrator dashboard represents a cashier as a display string
+such as \texttt{Alex Lee - C01}. Its removal handler passes that entire
+string to \texttt{Administrator.removeCashier()}, which compares it
+with the identifier \texttt{C01}. Selecting this row therefore leaves
+the cashier in the list. Identifiers also encode role information.
+The login controller branches on the first character of the identifier
+to select the cashier, manager, or administrator workflow.
+% control/AdministratorDashboardController.java:147--155, 571--579.
+% model/Administrator.java:84--87. control/showEmployeeLoginController.java:28--69.
+
+\paragraph{Shared mutable state.}
+\texttt{Cashier.totalAmountOfBills} is static, and both cashier
+constructors reset it to zero. The administrator reads this shared
+counter when displaying an individual cashier's bill count. Creating
+a second cashier can therefore reset the count displayed for the
+first, even though the first cashier's bill history still exists.
+% model/Cashier.java:24--31, 37--62, 95--110. control/AdministratorDashboardController.java:802--809.
+
+\paragraph{Exposed collections and redundant state.}
+\texttt{Inventory.getItems()} returns the mutable list used to
+maintain the inventory. A caller can clear that list while the
+separately stored item count still reports the old value.
+\texttt{Item} likewise stores both a quantity and an out-of-stock flag.
+Calling \texttt{setQuantity(0)} on an in-stock item changes only the
+quantity, so its two stock-status getters can give opposite answers.
+% model/Inventory.java:13--25, 33--45. model/Item.java:39--41, 67--88, 129.
+
+\paragraph{Hidden writes and swallowed exceptions.}
+Opening the administrator's expense report calls \texttt{update()} on
+every cashier while summing salaries. Each call opens
+\texttt{cashiers.dat} in overwrite mode and writes one cashier.
+After two successful writes, the file contains only the second
+cashier's record. The same method has an empty \texttt{IOException}
+handler, so the caller also receives no indication when a write fails.
+% control/AdministratorDashboardController.java:737--742. model/Cashier.java:240--250.
+
+\paragraph{Hard-coded startup data.}
+Every call to \texttt{Main.main()} constructs the same ten suppliers
+and 24 products before launching JavaFX. Both constructors append
+records to disk, so restarting the application in the same writable
+data directory can append the sample records again. Changing the
+starting catalogue also requires editing and recompiling the entry
+point. Older setup code remains in comments after \texttt{main()}.
+% main:22--75, 206--210, 213--282. model/Supplier.java:19--39. model/Item.java:29--56.
+
+\paragraph{Circular dependencies.}
+\texttt{ManagerDashboardView} passes itself to the controller it
+constructs. The \texttt{ManagerController} stores the view and
+registers handlers on its buttons. A test that constructs the view to
+display a product list also installs the handlers for supplying stock
+and removing products. The cashier and administrator dashboards have
+the same two-way dependency (\cref{fig:baseline-dashboard-dependencies}).
+% view/ManagerDashboardView.java:108--122. control/ManagerController.java:25--46.
+% view/CashierDashboardView.java:57. view/AdministratorDashboardView.java:74.
+
+\paragraph{Magic numbers and misleading names.}
+A sector with four units qualifies as \emph{empty} in the manager's
+stock checks. Both \texttt{isOneSectorEmpty()} and
+\texttt{isAnySectorEmpty()} compare the stock with the literal
+\texttt{5}. The method names obscure the distinction between an empty
+sector and one running low. Changing the threshold in only one method
+would give the two checks different meanings.
+% model/Manager.java:150--166.
+
+\paragraph{Incomplete methods.}
+The manager can select a product and click the button to remove it
+from a sector. Its handler, \texttt{handleRemoveProductFromSector()},
+extracts the product name and returns without changing the sector.
+The model also exposes two setters, \texttt{Item.setItemName()} and
+\texttt{Item.setSector()}, whose empty bodies let both calls return
+normally while leaving the item unchanged. Another public method,
+\texttt{Administrator.getItems()}, calls itself unconditionally and
+will exhaust the call stack if invoked.
+% control/ManagerController.java:44--46, 319--326. model/Item.java:174--179.
+% model/Administrator.java:166--171.
 
 
 \end{document}

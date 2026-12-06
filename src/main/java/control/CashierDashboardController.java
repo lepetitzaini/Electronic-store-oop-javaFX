@@ -3,6 +3,7 @@ package control;
 
 import model.*;
 import view.CashierDashboardView;
+import view.ProductListView;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
 import javafx.stage.Stage;
@@ -17,7 +18,6 @@ import javafx.scene.control.ListView;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.scene.control.TextField;
-import javafx.scene.input.KeyEvent;
 import java.io.*;
 import java.util.ArrayList;
 
@@ -30,7 +30,6 @@ public class CashierDashboardController {
     private ArrayList<Item> allItems = new ArrayList<>();
     private static double totalAmount;
     private Label totalAmountLabel;
-    boolean empty=false;
 
     public CashierDashboardController(Cashier cashier, CashierDashboardView view) {
         this.cashier = cashier;
@@ -84,45 +83,26 @@ public class CashierDashboardController {
         Stage addToCartStage = new Stage();
         VBox addToCartLayout = new VBox(10);
         TextField searchBar = new TextField();
-        
         searchBar.setPromptText("Search Items...");
-        searchBar.setOnKeyReleased(this::filterItems);
-        ListView<String> itemsListView = new ListView<>();
-        itemsListView.getItems().addAll(getItemNamesFromList());
+        ProductListView products = ProductListView.searchable(allItems, searchBar);
         Button addToCartButton = new Button("Add to Cart");
         addToCartButton.setOnAction(e -> {
-            String selectedItem = itemsListView.getSelectionModel().getSelectedItem();
-            if (selectedItem != null) {
-            	String[] parts=selectedItem.split(" - ");
-                String itemName = parts[0];
-                empty=isProductEmpty(itemName);
-                if(empty==true) {
-                	showAlert("Not possible" ,"Item is empty");
-                  openAddToCartWindow();	
-                }else {
-                cartItems.add(selectedItem);
-                totalAmount+=extractPriceFromProduct(itemName);
-                
+            Item selected = products.getSelectionModel().getSelectedItem();
+            if (selected == null) {
+                return;
             }
+            if (selected.getQuantity() <= 0) {
+                showAlert("Not possible", "Item is empty");
+                return;
             }
+            cartItems.add(ProductListView.labelFor(selected));
+            totalAmount += selected.getSellingPrice();
         });
-        addToCartLayout.getChildren().addAll(searchBar, itemsListView, addToCartButton);
+        addToCartLayout.getChildren().addAll(searchBar, products, addToCartButton);
         Scene addToCartScene = new Scene(addToCartLayout, 400, 300);
         addToCartStage.setTitle("Add to Cart");
         addToCartStage.setScene(addToCartScene);
         addToCartStage.show();
-    }
-
-    private void filterItems(KeyEvent event) {
-        String query = ((TextField) event.getSource()).getText().toLowerCase();
-        ListView<String> itemsListView = view.getItemsListView();
-        ArrayList<String> filteredItems = new ArrayList<>();
-        for (Item item : allItems) {
-            if (item.getItemName().toLowerCase().contains(query)) {
-                filteredItems.add(item.getItemName());
-            }
-        }
-        itemsListView.setItems(FXCollections.observableArrayList(filteredItems));
     }
 
     private void openViewCartWindow() {
@@ -298,13 +278,6 @@ public class CashierDashboardController {
         return null;
     }
 
-    private ArrayList<String> getItemNamesFromList() {
-        ArrayList<String> itemNames = new ArrayList<>();
-        for (Item item : allItems) {
-            itemNames.add(item.getItemName()+" - "+item.getSellingPrice());
-        }
-        return itemNames;
-    }
     private Label createLabel(String text, int fontSize, String fontWeight) {
         Label label = new Label(text);
         label.setStyle("-fx-font-size: " + fontSize + "px; -fx-font-weight: " + fontWeight + "; -fx-text-fill: black;");
@@ -321,14 +294,6 @@ public class CashierDashboardController {
        
     }
     
-    private boolean isProductEmpty(String product) {
-    	for(int i=0;i<allItems.size();i++) {
-    		if(allItems.get(i).getItemName().equals(product)) {
-    			return allItems.get(i).getIsItemOutOfStock();
-    		}
-    	}
-    	return false;
-    }
     private void showAlert(String title, String message) {
         Alert alert = new Alert(Alert.AlertType.INFORMATION);
         alert.setTitle(title);

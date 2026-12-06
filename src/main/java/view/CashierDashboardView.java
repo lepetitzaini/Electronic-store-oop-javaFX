@@ -1,62 +1,43 @@
 package view;
 
-import control.*;
+import control.CashierDashboardController;
 
-import javafx.collections.FXCollections;
-import javafx.collections.ObservableList;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
-import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import model.Cashier;
 import model.Item;
-import dao.*;
-
-import java.io.*;
-import java.util.ArrayList;
 
 public class CashierDashboardView {
 
-    private Stage stage;
-    private ListView<String> productList;
-    private ListView<String> cartList;
+    private final Stage stage;
+    private final Cashier cashier;
+    private final TextField searchBar = new TextField();
+    private final ProductListView productList;
     private Label totalLabel;
-    private File inputFile = new File("src/dao/items.dat");
-    private Cashier cashier;
-    private ListView<String> categoryList;
 
-    private Button addToCartButton;
-    private Button viewCartButton;
-    private Button startShiftButton;
-    private Button endShiftButton;
-    private Button createBillsButton;
-    private Button removeItemButton;
-    private Button generateBillsButton;
-
-    public Button getRemoveItemButton() {
-        return removeItemButton;
-    }
-
-    public void setRemoveItemButton(Button removeItemButton) {
-        this.removeItemButton = removeItemButton;
-    }
+    private final Button addToCartButton;
+    private final Button viewCartButton;
+    private final Button startShiftButton;
+    private final Button endShiftButton;
+    private final Button generateBillsButton;
 
     public CashierDashboardView(Stage stage, Cashier cashier) {
         this.stage = stage;
         this.cashier = cashier;
+        productList = ProductListView.searchable(cashier.getItem(), searchBar);
 
         addToCartButton = createButton("Add to Cart", 15);
         viewCartButton = createButton("View Cart", 15);
         startShiftButton = createButton("Start Shift", 15);
         endShiftButton = createButton("End Shift", 15);
-        createBillsButton = createButton("Create Bill", 15);
-        removeItemButton = createButton("Remove Item", 15);
         generateBillsButton=createButton("Generate Bills",15);
         new CashierDashboardController(cashier, this);
 
-        showDashboard(createMenuBar(), createButtonLayout(), createItemsLayout(getProductList()));
+        showStockWarnings();
+        showDashboard(createMenuBar(), createButtonLayout(), createItemsLayout(productList));
     }
 
     public void showDashboard(MenuBar menuBar, VBox buttonsLayout, VBox itemsLayout) {
@@ -128,26 +109,21 @@ public class CashierDashboardView {
         System.out.println("Signing out...");
     }
 
-    public VBox createItemsLayout(ListView<String> productList) {
-    	
-       Label Label = createLabel(cashier.getSector().getSectorName()+" ",15,"bold");
-
-        TextField searchBar = new TextField();
+    public VBox createItemsLayout(ListView<Item> productList) {
+        Label sector = createLabel(sectorName(), 15, "bold");
         searchBar.setPromptText("Search Items...");
-        searchBar.setOnKeyReleased(event -> filterItems(event));
-
         VBox itemsLayout = new VBox(15);
         itemsLayout.setStyle("-fx-background-color: white; -fx-padding: 10;");
         itemsLayout.getChildren().addAll(
                 createLabel("Sector", 16, "bold"),
-                Label,
+                sector,
                 createLabel("Search Items", 16, "bold"),
                 searchBar,
                 productList
         );
 
         productList.setOnMouseClicked(event -> {
-            String selectedProduct = productList.getSelectionModel().getSelectedItem();
+            Item selectedProduct = productList.getSelectionModel().getSelectedItem();
             if (selectedProduct != null) {
                 showProductDetails(selectedProduct);
             }
@@ -156,18 +132,15 @@ public class CashierDashboardView {
         return itemsLayout;
     }
 
-    private void showProductDetails(String selectedProduct) {
-        String[] parts = selectedProduct.split(" - ");
-        String itemName = parts[0];
-        double itemPrice = Double.parseDouble(parts[1]);
-
+    private void showProductDetails(Item item) {
         Stage productDetailsStage = new Stage();
         VBox productDetailsLayout = new VBox(10);
-        Label nameLabel = new Label("Product: " + itemName);
-        Label quantityLabel=new Label("Quantity: "+getItemQuantity(itemName));
-        Label priceLabel = new Label("Price: $" + itemPrice);
-        Label categoryLabel = new Label("Category: " + getItemCategory(itemName));
-        Label descriptionLabel = new Label("Supplier: " + getItemSupplier(itemName));
+        Label nameLabel = new Label("Product: " + item.getItemName());
+        Label quantityLabel = new Label("Quantity: " + item.getQuantity());
+        Label priceLabel = new Label("Price: $" + item.getSellingPrice());
+        Label categoryLabel = new Label("Category: " + sectorName());
+        String supplier = item.getSupplier() == null ? "Unknown" : item.getSupplier().getName();
+        Label descriptionLabel = new Label("Supplier: " + supplier);
 
         Button closeButton = new Button("Close");
         closeButton.setOnAction(e -> productDetailsStage.close());
@@ -175,58 +148,27 @@ public class CashierDashboardView {
         productDetailsLayout.getChildren().addAll(nameLabel,quantityLabel, priceLabel, categoryLabel, descriptionLabel, closeButton);
         Scene productDetailsScene = new Scene(productDetailsLayout, 300, 200);
         productDetailsStage.setScene(productDetailsScene);
-        productDetailsStage.setTitle(itemName + " Details");
+        productDetailsStage.setTitle(item.getItemName() + " Details");
         productDetailsStage.show();
     }
 
-    private String getItemCategory(String itemName) {
-        for(Item item:cashier.getItem()) {
-        	if(item.getItemName().equals(itemName))
-        		return cashier.getSector().getSectorName()+" ";
-        }
-        return "Unknown";
+    private String sectorName() {
+        return cashier.getSector() == null ? "Unassigned" : cashier.getSector().getSectorName();
     }
 
-    
-
-    private void filterItems(KeyEvent event) {
-        String query = ((TextField) event.getSource()).getText().toLowerCase();
-        ObservableList<String> filteredItems = FXCollections.observableArrayList();
-
-        for (Item item : getItems()) {
-            if (item.getItemName().toLowerCase().contains(query)) {
-                filteredItems.add(item.getItemName()+" -"+item.getSellingPrice());
+    private void showStockWarnings() {
+        for (Item item : cashier.getItem()) {
+            if (item.getQuantity() <= 0) {
+                Alert alert = new Alert(Alert.AlertType.INFORMATION);
+                alert.setTitle("Item out of stock");
+                alert.setHeaderText("Item name:" + item.getItemName());
+                alert.setContentText("Item's quantity:" + item.getQuantity());
+                alert.showAndWait();
             }
         }
-
-        productList.setItems(filteredItems);
     }
 
-    private void filterItemsByCategory(String category) {
-        ObservableList<String> filteredItems = FXCollections.observableArrayList();
-
-        for (Item item : getItems()) {
-            if (cashier.getSector().equals(category)) {
-                filteredItems.add(item.getItemName());
-            }
-        }
-
-        productList.setItems(filteredItems);
-    }
-
-    public ListView<String> getProductList() {
-        ObservableList<String> items = FXCollections.observableArrayList();
-       for(Item item:cashier.getItem()) {
-        if(item.getIsItemOutOfStock()) {
-        	 Alert alert = new Alert(Alert.AlertType.INFORMATION);
- 	        alert.setTitle("Item out of stock");
- 	        alert.setHeaderText("Item name:"+item.getItemName());
- 	        alert.setContentText("Item's quantity:"+item.getQuantity());
- 	        alert.showAndWait();
-        }
-        items.add(item.getItemName()+" - "+item.getSellingPrice());
-       }
-        productList = new ListView<>(items);
+    public ListView<Item> getProductList() {
         return productList;
     }
 
@@ -241,28 +183,6 @@ public class CashierDashboardView {
         Label label = new Label(text);
         label.setStyle("-fx-font-size: " + fontSize + "px; -fx-font-weight: " + fontWeight + "; -fx-text-fill: black;");
         return label;
-    }
-    private int getItemQuantity(String itemName) {
-    	for(int i=0;i<cashier.getItem().size();i++) {
-    		if(cashier.getItem().get(i).getItemName().equals(itemName))
-    			return cashier.getItem().get(i).getQuantity();
-    	}
-    	return 0;
-    }
-
-    private ArrayList<Item> getItems() {
-        ArrayList<Item> items = new ArrayList<>();
-        for(Item item:cashier.getItem()) {
-        	items.add(item);
-        }
-        return items;
-    }
-    public String getItemSupplier(String itemName) {
-    	for(Item item:cashier.getItem()) {
-        	if(item.getItemName().equals(itemName))
-        		return item.getSupplier().getName()+" ";
-        }
-    	return "Unknown";
     }
 
     public Button getAddToCartButton() {
@@ -281,22 +201,19 @@ public class CashierDashboardView {
         return endShiftButton;
     }
 
-    public Button getCreateBillsButton() {
-        return this.createBillsButton;
-    }
     public Button getGenerateBillsButton() {
     	return this.generateBillsButton;
     }
 
-    public ListView<String> getItemsListView() {
-        return getItemsListView();
+    public ListView<Item> getItemsListView() {
+        return productList;
     }
 
     public Scene getScene() {
-        return getScene();
+        return stage.getScene();
     }
 
     public TextField getSearchBar() {
-        return getSearchBar();
+        return searchBar;
     }
 }

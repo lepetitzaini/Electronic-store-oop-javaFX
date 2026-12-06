@@ -856,5 +856,50 @@ will exhaust the call stack if invoked.
 % control/ManagerController.java:44--46, 319--326. model/Item.java:174--179.
 % model/Administrator.java:166--171.
 
+\section{Refactoring}
+\label{sec:refactoring}
+
+In this section, we describe our refactoring approach.
+
+\subsection{CI/CD and Automated Testing}
+\label{subsec:ci-cd-testing}
+
+Our first change on the fork was to turn the checkout experiment in
+\cref{subsec:baseline-testing} into repeatable JUnit tests. For example,
+selling the last two keyboards should produce a bill for 200 and leave
+zero units in stock, whether the cashier enters two separate units or
+one line with quantity two. We also test what happens when stock is
+insufficient. A rejected sale should preserve the stock balance,
+revenue, bill history, and any receipts from earlier sales.
+
+\paragraph{Test suite.}
+Maven Surefire runs 20 unit tests covering billing, discounts, stock
+adjustments, and inventory counts. Maven Failsafe runs 23 integration
+tests and three headless JavaFX workflow tests. The integration tests
+reload saved records and read receipt files so that a correct result in
+memory cannot hide an incorrect result on disk. The JavaFX tests
+exercise one workflow per role. A cashier completes a sale and opens
+its receipt history, a manager receives stock, and an administrator
+opens the expense report. Each test starts with clean data under
+\texttt{target/store-tests/}.
+
+\paragraph{Initial results.}
+At commit \texttt{85ce267}, local runs on JDK~17 and JDK~21 produced
+the same result. Of the 46 tests, 34 passed and 12 failed. Ten failures
+concerned checkout. The other two showed that updating one cashier
+could erase another cashier's record and that viewing the expense
+report rewrote the cashier data file. These failures give us concrete
+criteria for verifying the corresponding fixes.
+
+\paragraph{Continuous integration and delivery.}
+GitHub Actions runs the full Maven build on JDK~17 and JDK~21 for
+branch pushes and pull requests. It uploads the test results and the
+JaCoCo coverage report even when a test fails. The initial suite
+covered 36.8\% of application lines and 28.8\% of branches. Within the
+\texttt{model} package, it covered 50.8\% of lines and 41.9\% of
+branches. Coverage met the configured minimums. The first GitHub
+Actions run failed verification on both JDKs. For delivery, a
+pushed version tag matching \texttt{v*} publishes the Linux x86-64
+application archive to GitHub Releases only after both JDK builds pass.
 
 \end{document}

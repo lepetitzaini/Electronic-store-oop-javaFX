@@ -78,6 +78,18 @@ class CheckoutIT extends StoreFixture {
     }
 
     @Test
+    void aQuantitySumAboveTheStockRangeIsRejected() throws Exception {
+        Item item = new Item("Keyboard", 60, 100, null, Integer.MAX_VALUE);
+        Cashier seller = cashier("C01", item);
+
+        assertThrows(IllegalArgumentException.class, () -> seller.createBill(
+                new ArrayList<>(List.of(item, item)), new ArrayList<>(List.of(Integer.MAX_VALUE, 1))));
+        assertSaleState(seller, Integer.MAX_VALUE, 0, 0);
+        assertSaleState(savedCashier(), Integer.MAX_VALUE, 0, 0);
+        assertTrue(receipts().isEmpty());
+    }
+
+    @Test
     void aShortageOnTheSecondProductDoesNotDeductTheFirst() throws Exception {
         Item keyboard = new Item("Keyboard", 60, 100, null, 3);
         Item cable = new Item("Cable", 5, 12, null, 0);

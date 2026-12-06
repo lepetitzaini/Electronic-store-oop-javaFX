@@ -58,25 +58,11 @@ class StoreWorkflowIT extends StoreFixture {
 
     @Test
     void cashierCanSignInSellTwoUnitsAndReadTheirReceipt() throws Exception {
-        Supplier supplier = new Supplier(true, "Fixture supplier");
-        Item keyboard = new Item("Keyboard", 60, 100, supplier, 2);
-        Sector sector = new Sector(new ArrayList<>(List.of(keyboard)), "Peripherals",
-                new int[]{2}, new ArrayList<>(List.of(supplier)));
-        cashier("C01", keyboard).setSector(sector);
+        seedKeyboardStock(2);
 
         onFxThread(() -> {
             Stage main = signIn("C01");
-            assertEquals("Cashier Dashboard", main.getTitle());
-            button(main, "Add to Cart").fire();
-            Stage picker = window("Add to Cart");
-            ListView<?> products = (ListView<?>) picker.getScene().lookup(".list-view");
-            assertTrue(products.getItems().get(0).toString().contains("Keyboard"));
-            products.getSelectionModel().select(0);
-            button(picker, "Add to Cart").fire();
-            button(picker, "Add to Cart").fire();
-
-            button(main, "View Cart").fire();
-            Stage cart = window("View Cart");
+            Stage cart = openCartWithTwoKeyboards(main);
             assertEquals(2, ((ListView<?>) cart.getScene().lookup(".list-view")).getItems().size());
             button(cart, "Create Bill").fire();
             assertTrue(labels(window("Create Bill")).contains("Total: $200.0"));
@@ -93,6 +79,35 @@ class StoreWorkflowIT extends StoreFixture {
         assertEquals(200, saved.getTotalAmountWon(), 0.0001);
         var receipt = saved.getbills().get(0).getFile().toPath();
         assertTrue(Files.readAllLines(receipt).contains("Total price: 200.0"));
+    }
+
+    @Test
+    void cashierCanCorrectTheCartAfterAnInsufficientStockError() throws Exception {
+        seedKeyboardStock(1);
+
+        onFxThread(() -> {
+            Stage cart = openCartWithTwoKeyboards(signIn("C01"));
+            ListView<?> rows = (ListView<?>) cart.getScene().lookup(".list-view");
+            button(cart, "Create Bill").fire();
+
+            Stage error = window("Checkout failed");
+            assertTrue(labels(error).contains("Insufficient stock for Keyboard."));
+            assertEquals(2, rows.getItems().size());
+            assertEquals(0, savedCashier().getBillsCount());
+            assertTrue(receipts().isEmpty());
+            error.close();
+
+            rows.getSelectionModel().select(1);
+            button(cart, "Remove Item").fire();
+            button(cart, "Create Bill").fire();
+            assertTrue(labels(window("Create Bill")).contains("Total: $100.0"));
+            return null;
+        }).get(20, SECONDS);
+
+        Cashier saved = savedCashier();
+        assertEquals(1, saved.getBillsCount());
+        assertEquals(0, saved.getItem().get(0).getQuantity());
+        assertEquals(1, receipts().size());
     }
 
     @Test
@@ -151,6 +166,28 @@ class StoreWorkflowIT extends StoreFixture {
         show.get(20, SECONDS);
         assertTrue(figures.contains("200.0"), "total for the two cashier salaries");
         assertArrayEquals(before, Files.readAllBytes(file), "viewing a report rewrote cashier records");
+    }
+
+    private static void seedKeyboardStock(int stock) {
+        Supplier supplier = new Supplier(true, "Fixture supplier");
+        Item keyboard = new Item("Keyboard", 60, 100, supplier, stock);
+        Sector sector = new Sector(new ArrayList<>(List.of(keyboard)), "Peripherals",
+                new int[]{stock}, new ArrayList<>(List.of(supplier)));
+        cashier("C01", keyboard).setSector(sector);
+    }
+
+    private static Stage openCartWithTwoKeyboards(Stage dashboard) {
+        assertEquals("Cashier Dashboard", dashboard.getTitle());
+        button(dashboard, "Add to Cart").fire();
+        Stage picker = window("Add to Cart");
+        ListView<?> products = (ListView<?>) picker.getScene().lookup(".list-view");
+        assertTrue(products.getItems().get(0).toString().contains("Keyboard"));
+        products.getSelectionModel().select(0);
+        button(picker, "Add to Cart").fire();
+        button(picker, "Add to Cart").fire();
+        picker.close();
+        button(dashboard, "View Cart").fire();
+        return window("View Cart");
     }
 
     private static Stage signIn(String id) {

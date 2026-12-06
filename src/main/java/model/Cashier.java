@@ -12,7 +12,10 @@ import java.io.Serializable;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 import dao.*;
 
@@ -96,9 +99,13 @@ public class Cashier extends Employee implements Serializable {
         Cashier.totalAmountOfBillsForDay++;
     }
     public void addAmount(double amount) {
-        this.totalForDay+=amount;
-        this.totalAmountWon+=amount;
+        recordRevenue(amount);
         update();
+    }
+
+    private void recordRevenue(double amount) {
+        totalForDay += amount;
+        totalAmountWon += amount;
     }
 
     public Date getStartingDay() {return startingDay;}
@@ -124,41 +131,47 @@ public class Cashier extends Employee implements Serializable {
     public Sector getSector() {return this.sectorResponsible;}
 
     public Bill createBillOneItem(Item item, int quantity) {
-        if (item == null || quantity == 0) {
-            throw new IllegalArgumentException(" Item or Quantity is empty");
-        }
-        ArrayList<Item> itemm=new ArrayList<>();
-        ArrayList<Integer> quant=new ArrayList<>();
-        itemm.add(item);
-        quant.add(quantity);
-        Bill bill=new Bill(itemm,quant,this);
+        return createBill(new ArrayList<>(Collections.singletonList(item)),
+                new ArrayList<>(List.of(quantity)));
+    }
+
+    public Bill createBill(ArrayList<Item> items, ArrayList<Integer> quantities) {
+        Map<Item, Integer> stockRequired = validateCheckout(items, quantities);
+        Bill bill = new Bill(items, quantities, this);
+
+        stockRequired.forEach(Item::decreaseStock);
         bills.add(bill);
-        totalAmountOfBills++;
-        totalForDay += bill.getTotalAmountOfBill();
-        totalAmountWon+=bill.getTotalAmountOfBill();
+        addBillNumber();
+        recordRevenue(bill.getTotalAmountOfBill());
         bill.writeReceipt();
         update();
         return bill;
     }
 
-    public Bill createBill(ArrayList<Item> items, ArrayList<Integer> quantities) {
+    private Map<Item, Integer> validateCheckout(List<Item> items, List<Integer> quantities) {
         if (items == null || quantities == null || items.size() != quantities.size()) {
-            throw new IllegalArgumentException("There is an error in items quantities,or they "
-                    + "do not match each other");
+            throw new IllegalArgumentException("Each cart line must have a matching quantity.");
+        }
+        if (items.isEmpty()) {
+            throw new IllegalArgumentException("The cart is empty.");
         }
 
-        Bill bill = new Bill(items,quantities,this);
-        bills.add(bill);
-        addBillNumber();
-        totalForDay += bill.getTotalAmountOfBill();
-        totalAmountWon+=bill.getTotalAmountOfBill();
-        for(Item item:items) {
-            item.decreaseStock(1);
-        }
+        // Several cart rows can refer to the same stock object.
+        Map<Item, Integer> stockRequired = new IdentityHashMap<>();
+        for (int line = 0; line < items.size(); line++) {
+            Item item = items.get(line);
+            Integer quantity = quantities.get(line);
+            if (item == null || quantity == null || quantity <= 0) {
+                throw new IllegalArgumentException("Each cart line needs an item and a positive quantity.");
+            }
 
-        bill.writeReceipt();
-        update();
-        return bill;
+            int alreadyRequested = stockRequired.getOrDefault(item, 0);
+            if (quantity > item.getQuantity() - alreadyRequested) {
+                throw new IllegalArgumentException("Insufficient stock for " + item.getItemName() + ".");
+            }
+            stockRequired.put(item, alreadyRequested + quantity);
+        }
+        return stockRequired;
     }
 
     public void updateStock(Item item) {

@@ -28,7 +28,6 @@ public class CashierDashboardController {
     private CashierDashboardView view;
     private ArrayList<String> cartItems = new ArrayList<>();
     private ArrayList<Item> allItems = new ArrayList<>();
-    private ArrayList<Bill> bills=new ArrayList<>();
     private static double totalAmount;
     private Label totalAmountLabel;
     boolean empty=false;
@@ -198,32 +197,33 @@ public class CashierDashboardController {
     }
 
     private void openGenerateBillsWindow(ListView<String> cartList) {
-    	Stage billStage = new Stage();
+        ArrayList<Item> selectedItems = new ArrayList<>();
+        ArrayList<Integer> quantities = new ArrayList<>();
+        for (String cartEntry : cartList.getItems()) {
+            String itemName = cartEntry.split(" - ", 2)[0];
+            selectedItems.add(findItemByName(itemName));
+            quantities.add(1);
+        }
+
+        Bill bill;
+        try {
+            bill = cashier.createBill(selectedItems, quantities);
+        } catch (IllegalArgumentException e) {
+            showAlert("Checkout failed", e.getMessage());
+            return;
+        }
+
+        Stage billStage = new Stage();
         VBox billLayout = new VBox(15);
         billLayout.setStyle("-fx-background-color: white; -fx-padding: 20;");
         Label billLabel = new Label("Bill Details");
         ListView<String> billList = new ListView<>();
-        ArrayList<Item> selectedItems = new ArrayList<>();
-        ArrayList<Integer> quantities = new ArrayList<>();
-
-        for (String Fullitem:cartList.getItems()) {
-        	String[] parts=Fullitem.split(" - ");
-            String itemName = parts[0];
-            Item item = findItemByName(itemName);
-            selectedItems.add(item);
-            quantities.add(1);
-            billList.getItems().add(itemName+"-"+item.getSellingPrice());
+        for (Item item : selectedItems) {
+            billList.getItems().add(item.getItemName() + "-" + item.getSellingPrice());
         }
-    
-        Bill bill=cashier.createBill(selectedItems, quantities);
-        bills.add(bill);
         Label totalLabel = createLabel("Total: $" + bill.getTotalAmountOfBill(), 16, "normal");
-        for(Item item:selectedItems) {
-        	cashier.updateStock(item);
-        	
-        }
-        
-        Button closeBillButton = view.createButton("Close",14);
+
+        Button closeBillButton = view.createButton("Close", 14);
         closeBillButton.setOnAction(closeEvent -> billStage.close());
         billLayout.getChildren().addAll(billLabel, billList, totalLabel, closeBillButton);
 
@@ -231,14 +231,11 @@ public class CashierDashboardController {
         billStage.setScene(billScene);
         billStage.setTitle("Create Bill");
         billStage.show();
-        totalAmount=0;
-        totalAmountLabel.setText("Total amount: "+totalAmount);
+        totalAmount = 0;
+        totalAmountLabel.setText("Total amount: " + totalAmount);
         cartList.getItems().clear();
         cartItems.clear();
-        
     }
-    
-    
 
     private void openGenerateBillsWindow() {
     
